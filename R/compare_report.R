@@ -27,6 +27,14 @@ cv_report <- function(tasks, checks, versions, absent) {
         if (isTRUE(z)) return(list(TRUE, "same"))
         if (!identical(z, FALSE) && !is.character(z)) return(list(NA, "not compared"))
         detail <- if (is.character(z)) paste(z, collapse = " / ") else "values differ"
+        if (is.null(fun) && identical(z, FALSE)) {
+            if (is.atomic(a) && is.atomic(b) && length(a) == 1L && length(b) == 1L) {
+                detail <- paste(deparse(a), "to", deparse(b), collapse = " ")
+            } else {
+                why <- tryCatch(all.equal(a, b, tolerance = 0), error = function(e) FALSE)
+                if (is.character(why)) detail <- paste(why, collapse = " / ")
+            }
+        }
         if (is.null(fun) && is.character(a) && is.character(b)) {
             removed <- setdiff(a, b)
             added <- setdiff(b, a)
@@ -89,18 +97,22 @@ cv_report <- function(tasks, checks, versions, absent) {
     }
     bind <- function(x) if (length(x)) do.call(rbind, x) else data.frame()
     results <- bind(rows)
-    diff <- results[which(results$same == FALSE & results$run == 1 &
-        results$comparison == "versions"), , drop = FALSE]
-    groups <- if (nrow(diff)) {
-        by <- c("suite", "fn", "check", "detail")
-        counts <- stats::aggregate(list(objects = rep(1L, nrow(diff))), diff[by], sum)
-        examples <- diff[!duplicated(diff[by]), c(by, "file", "line")]
-        merge(counts, examples, by = by)
-    } else data.frame()
     structure(list(versions = versions, absent = absent, results = results,
-        differences = groups, instability = results[which(results$comparison != "versions" &
+        differences = cv_groups(results), instability = results[which(results$comparison != "versions" &
             results$same == FALSE), , drop = FALSE], coverage = bind(coverage), unmatched = bind(unmatched),
         tests = bind(passes)), class = "version_comparison")
+}
+
+cv_groups <- function(results) {
+    diff <- results[which(results$same == FALSE & results$run == 1 &
+        results$comparison == "versions"), , drop = FALSE]
+    if (!nrow(diff)) return(data.frame())
+    by <- c("fn", "check", "detail")
+    counts <- stats::aggregate(list(objects = rep(1L, nrow(diff)),
+        old_tests = as.integer(diff$suite == "old"), new_tests = as.integer(diff$suite == "new")),
+        diff[by], sum)
+    examples <- diff[!duplicated(diff[by]), c(by, "file", "line")]
+    merge(counts, examples, by = by)
 }
 
 #' @export
@@ -120,9 +132,9 @@ print.version_comparison <- function(x, ...) {
     if (nrow(x$differences)) {
         for (i in seq_len(nrow(x$differences))) {
             d <- x$differences[i, ]
-            cat(sprintf("[%s tests] %s() / %s: %s (%d objects; %s:%s)\n",
-                d$suite, d$fn, d$check, gsub("[[:space:]]+", " ", d$detail),
-                d$objects, d$file, d$line))
+            cat(sprintf("%s() / %s: %s (%d objects, %d from old tests, %d from new tests; %s:%s)\n",
+                d$fn, d$check, gsub("[[:space:]]+", " ", d$detail),
+                d$objects, d$old_tests, d$new_tests, d$file, d$line))
         }
         if (max(cov$run) == 1) cat("Use replicate = TRUE to investigate random differences.\n")
     } else cat("No differences among compared checks.\n")

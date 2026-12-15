@@ -124,7 +124,8 @@ compare_versions <- function(old, new = NULL, package = ".",
         }
         if (length(pending)) Sys.sleep(0.1)
     }
-    callr::r(cv_report, list(tasks, checks, lapply(versions, "[[", "id"), absent))
+    callr::r(cv_report, list(tasks, checks, lapply(versions, "[[", "id"), absent),
+        package = TRUE)
 }
 
 cv_source <- function(ref, dest) {
@@ -147,7 +148,9 @@ cv_source <- function(ref, dest) {
         shQuote(paste0(ref, "^{commit}")))))
     if (!length(sha)) stop("Unknown Git reference ", ref, ". Check origin/", ref)
     archive <- tempfile(tmpdir = dirname(dest), fileext = ".tar")
-    if (system2("git", c("archive", "-o", shQuote(archive), sha))) stop("git archive failed")
+    root <- git(c("rev-parse", "--show-toplevel"))
+    if (system2("git", c("-C", shQuote(root), "archive", "-o", shQuote(archive), sha)))
+        stop("git archive failed")
     dir.create(dest)
     utils::untar(archive, exdir = dest)
     list(root = dest, id = sha)
