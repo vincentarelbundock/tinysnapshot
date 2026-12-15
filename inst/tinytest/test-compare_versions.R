@@ -1,0 +1,74 @@
+library(tinysnapshot)
+local({
+    root <- tempfile()
+    dir.create(root)
+    on.exit(unlink(root, recursive = TRUE))
+    make <- function(side) {
+        path <- file.path(root, side)
+        dir.create(file.path(path, "R"), recursive = TRUE)
+        tests <- file.path(path, "inst", "tinytest")
+        dir.create(tests, recursive = TRUE)
+        writeLines(c("Package: snapshotfixture", "Version: 1.0", "Title: Fixture",
+            "Description: A comparison fixture.", "License: MIT",
+            "Author: T", "Maintainer: T <t@example.com>"), file.path(path, "DESCRIPTION"))
+        writeLines("export(sample_value)", file.path(path, "NAMESPACE"))
+        code <- if (side == "old") "list(a = 1, rowid = 1L)" else "list(a = 1)"
+        writeLines(sprintf("sample_value <- function() { warning('%s'); %s }", side, code),
+            file.path(path, "R", "value.R"))
+        writeLines(c("for (i in 1:3) expect_warning(sample_value())",
+            "stop('continued')", "x <- suppressWarnings(sample_value())",
+            "expect_true(length(x) == 1L)",
+            "if (length(x) == 1L) suppressWarnings(sample_value())"), file.path(tests, "test-value.R"))
+        if (side == "new") writeLines("expect_warning(sample_value())",
+            file.path(tests, "test-added.R"))
+        path
+    }
+    old <- make("old")
+    new <- make("new")
+    checks <- list(fields = names, missing = function(x) NULL,
+        broken = function(x) stop("failed"), id = function(x) x$rowid,
+        process = function(x) Sys.getpid(),
+        custom = list(extract = length, compare = function(old, new) old >= new))
+    x <- compare_versions(old, new, checks = checks, replicate = TRUE, jobs = 2)
+    expect_equal(nrow(x$coverage), 8L)
+    expect_equal(sum(grepl("continued", x$coverage$errors)), 4L)
+    expect_true(nrow(x$instability) > 0L && all(x$instability$check == "process"))
+    fields <- subset(x$differences, check == "fields" & suite == "old")
+    expect_equal(fields$objects, 4L)
+    expect_equal(fields$detail, "removed rowid")
+    expect_equal(nrow(x$unmatched), 2L)
+    expect_true(all(x$unmatched$side == "new"))
+    expect_true(all(x$tests$passing == "new") && nrow(x$tests) == 2L)
+    expect_true(all(x$results$detail[x$results$check == "broken"] == "not compared"))
+    expect_true(all(x$results$detail[x$results$check == "missing"] == "not applicable"))
+    cross <- subset(x$results, comparison == "versions")
+    expect_true(all(!cross$same[cross$check == "id"]))
+    expect_true(all(cross$same[cross$check == "custom"]))
+    expect_true(all(!cross$same[cross$check == "<conditions>"]))
+    # A working tree includes edits and added tests after the named commit.
+    wd <- setwd(old)
+    on.exit(setwd(wd), add = TRUE, after = FALSE)
+    git <- function(args) stopifnot(system2("git", args, stdout = FALSE, stderr = FALSE) == 0L)
+    git("init")
+    git(c("add", "."))
+    git(c("-c", "user.name=Fixture", "-c", "user.email=test@example.org",
+        "-c", "commit.gpgsign=false", "commit", "-m", "fixture"))
+    writeLines("sample_value <- function() list(a = 1)", "R/value.R")
+    writeLines("x <- sample_value()", "inst/tinytest/test-added.R")
+    tree <- compare_versions("HEAD", checks = list(fields = names))
+    expect_equal(tree$versions$new, normalizePath(old))
+    expect_equal(nchar(tree$versions$old), 40L)
+    expect_true(any(tree$differences$detail == "removed rowid"))
+    expect_true(any(tree$coverage$suite == "new"))
+    expect_error(compare_versions("HEAD", functions = "nosuchfunction"), "Unknown functions")
+    expect_error(compare_versions(old, new, checks = list(bad = list(extract = names))),
+        "Invalid check")
+})
+
+# A terminated worker has neither expectations nor a completed event list.
+failed <- list(suite = "old", name = "test-crash.R", run = 1L,
+    result = list(errors = "worker exited", skipped = FALSE))
+empty <- tinysnapshot:::cv_report(list(c(failed, side = "old"), c(failed, side = "new")),
+    list(value = list(extract = identity)), list(old = "old", new = "new"), list())
+expect_equal(nrow(empty$coverage), 2L)
+expect_equal(nrow(empty$results), 0L)
