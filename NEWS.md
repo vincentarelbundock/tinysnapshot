@@ -1,6 +1,6 @@
 # Development
 
-* Experimental `compare_versions()` compares function results and conditions across two package versions using a tinytest suite.
+* Experimental `compare_versions()` compares function results and conditions across two package versions using a tinytest suite. A named list in `functions` selects checks separately for each recorded function.
 * `expect_snapshot_plot()` no longer skips tests under `covr` (detected via the `R_COVR` environment variable), so code exercised by snapshot tests is now counted in coverage reports. Thanks to @katrinabrock for the report (#29).
 * `expect_snapshot_plot()` now emits a message when a test is skipped, instead of skipping silently. Thanks to @katrinabrock for the report (#29).
 

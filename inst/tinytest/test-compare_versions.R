@@ -47,6 +47,31 @@ local({
     expect_true(all(!cross$same[cross$check == "id"]))
     expect_true(all(cross$same[cross$check == "custom"]))
     expect_true(all(!cross$same[cross$check == "<conditions>"]))
+    for (path in c(old, new)) {
+        writeLines(c("export(sample_value)", "export(other)"), file.path(path, "NAMESPACE"))
+        writeLines("other <- function() 3L", file.path(path, "R", "other.R"))
+        writeLines(c("other()", "suppressWarnings(sample_value())"),
+            file.path(path, "inst", "tinytest", "test-scoped.R"))
+    }
+    marker <- tempfile(tmpdir = root)
+    scoped_checks <- list(fields = names, number = list(
+        extract = function(x) {
+            if (!is.integer(x)) file.create(marker)
+            x
+        },
+        compare = function(old, new) "custom comparison"))
+    scoped <- compare_versions(old, new, tests = "inst/tinytest/test-scoped.R",
+        functions = list(sample_value = "fields", other = "number"), checks = scoped_checks)
+    expect_false(file.exists(marker))
+    expect_equal(scoped$results$check[scoped$results$fn == "sample_value"], c("<conditions>", "fields"))
+    expect_equal(scoped$results$check[scoped$results$fn == "other"], c("<conditions>", "number"))
+    expect_equal(scoped$differences$detail[scoped$differences$fn == "other"], "custom comparison")
+    only <- compare_versions(old, new, tests = "inst/tinytest/test-scoped.R",
+        functions = list(sample_value = character(0)))
+    expect_equal(only$results$check, "<conditions>")
+    expect_false(only$results$same)
+    expect_error(compare_versions(old, functions = list(other = "typo")),
+        "Unknown check 'typo' for function 'other'")
     # A working tree includes edits and added tests after the named commit.
     wd <- setwd(old)
     on.exit(setwd(wd), add = TRUE, after = FALSE)

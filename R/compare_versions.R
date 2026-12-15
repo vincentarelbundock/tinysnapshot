@@ -10,7 +10,10 @@
 #'   current working tree, including uncommitted files.
 #' @param package Package directory relative to the version root.
 #' @param tests Test directories or individual files relative to that root.
-#' @param functions Names of package functions to record. NULL selects exported
+#' @param functions A character vector runs every check on each named package
+#'   function. Alternatively, supply a named list mapping each function to its
+#'   complete character vector of check names. Use `character(0)` for conditions
+#'   only. NULL runs every check on exported
 #'   nonprimitive package closures, excluding S4 generics and re-exports.
 #' @param checks Named list of extractors or lists containing extract and compare
 #'   functions. Extractors must carry workspace dependencies in their closure.
@@ -29,13 +32,24 @@
 #'   of the same version. `suite` identifies the source of the tests.
 #' @examples
 #' \dontrun{
-#' compare_versions("main", functions = "predict_score",
-#'   checks = list(columns = names, rows = nrow))
+#' compare_versions("main",
+#'   functions = list(datagrid = c("grid_columns", "rows"), predictions = c("columns", "rows")),
+#'   checks = list(columns = colnames, rows = nrow, grid_columns = function(x) {
+#'     cols <- colnames(x)
+#'     cols[cols != "rowid"]
+#'   }))
 #' }
 #' @export
 compare_versions <- function(old, new = NULL, package = ".",
                              tests = file.path(package, "inst/tinytest"),
                              functions = NULL, checks = NULL, replicate = FALSE, jobs = 1) {
+    selection <- NULL
+    if (is.list(functions) && !is.null(functions)) {
+        selection <- functions
+        functions <- names(selection)
+        if (is.null(functions) || anyNA(functions) || any(!nzchar(functions)) ||
+            anyDuplicated(functions)) stop("Supply unique function names in the functions list")
+    }
     stopifnot(is.null(functions) || (is.character(functions) && !anyNA(functions) &&
         all(nzchar(functions))), is.numeric(jobs), length(jobs) == 1L, is.finite(jobs),
         jobs >= 1, jobs == as.integer(jobs),
@@ -50,6 +64,14 @@ compare_versions <- function(old, new = NULL, package = ".",
             !all(vapply(x, is.function, logical(1)))) stop("Invalid check")
         x
     })
+    for (fn in names(selection)) {
+        labels <- selection[[fn]]
+        if (!is.character(labels) || !is.null(dim(labels)) || anyNA(labels) ||
+            any(!nzchar(labels)) || anyDuplicated(labels))
+            stop("Supply unique check names for function '", fn, "'")
+        unknown <- setdiff(labels, names(checks))
+        if (length(unknown)) stop("Unknown check '", unknown[1L], "' for function '", fn, "'")
+    }
     relative <- function(x) is.character(x) && length(x) && !anyNA(x) &&
         all(nzchar(x)) && !any(grepl("^(~|/|[A-Za-z]:)|(^|/)\\.\\.(/|$)", x))
     stopifnot(length(package) == 1L, relative(package), relative(tests))
@@ -87,6 +109,10 @@ compare_versions <- function(old, new = NULL, package = ".",
     missing <- setdiff(functions, union(available$old, available$new))
     if (length(missing)) stop("Unknown functions: ", paste(missing, collapse = ", "))
     selected <- if (is.null(functions)) union(available$old, available$new) else functions
+    checks_by_function <- stats::setNames(lapply(selected, function(fn) {
+        if (is.null(selection)) checks else checks[selection[[fn]]]
+    }), selected)
+    extract <- lapply(checks_by_function, function(x) lapply(x, "[[", "extract"))
     absent <- lapply(available, function(x) setdiff(selected, x))
     for (side in names(absent)) if (length(absent[[side]]))
         message("Absent in ", side, ": ", paste(absent[[side]], collapse = ", "))
@@ -109,7 +135,7 @@ compare_versions <- function(old, new = NULL, package = ".",
                 sys.source(file.path(here, "worker.R"), envir = api)
                 api$run_file(..., here = here)
             }, list(here = here, task = t, lib = installed[[t$side]], pkg = pkg,
-                functions = selected, extract = lapply(checks, "[[", "extract")),
+                functions = selected, extract = extract),
                 libpath = c(installed[[t$side]], .libPaths()), supervise = TRUE,
                 stdout = file.path(work, paste0("stdout-", next_task)),
                 stderr = file.path(work, paste0("stderr-", next_task)))
@@ -124,7 +150,7 @@ compare_versions <- function(old, new = NULL, package = ".",
         }
         if (length(pending)) Sys.sleep(0.1)
     }
-    callr::r(cv_report, list(tasks, checks, lapply(versions, "[[", "id"), absent),
+    callr::r(cv_report, list(tasks, checks_by_function, lapply(versions, "[[", "id"), absent),
         package = TRUE)
 }
 

@@ -52,7 +52,7 @@ recordable <- function(pkg, functions = NULL) {
     }, functions)
 }
 
-# `extract` is a named list of functions, applied to each recorded value.
+# Extractors are indexed first by recorded function, then by check name.
 recorder_new <- function(dir, functions, extract) {
     stack <- list()
     busy <- FALSE
@@ -64,7 +64,7 @@ recorder_new <- function(dir, functions, extract) {
     lost <- 0L
     dir.create(dir, recursive = TRUE, showWarnings = FALSE)
 
-    run_checks <- function(x) {
+    run_checks <- function(x, fn) {
         seed <- get0(".Random.seed", globalenv(), inherits = FALSE)
         on.exit({
             if (is.null(seed)) {
@@ -73,7 +73,7 @@ recorder_new <- function(dir, functions, extract) {
                 assign(".Random.seed", seed, envir = globalenv())
             }
         })
-        lapply(extract, function(f) {
+        lapply(extract[[fn]], function(f) {
             tryCatch({
                 v <- suppressMessages(suppressWarnings(f(x)))
                 if (is.null(v)) list(status = "null") else list(status = "ok", value = v)
@@ -169,7 +169,7 @@ recorder_new <- function(dir, functions, extract) {
         if (outcome == "lost_exit") lost <<- lost + 1L
         ok <- tryCatch({
             if (outcome == "value") {
-                ev$checks <- run_checks(value)
+                ev$checks <- run_checks(value, ev$fn)
             }
             save_atomic(ev, file.path(dir, sprintf("e%06d.rds", ev$id)))
             TRUE

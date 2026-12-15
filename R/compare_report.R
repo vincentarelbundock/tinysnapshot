@@ -1,4 +1,4 @@
-cv_report <- function(tasks, checks, versions, absent) {
+cv_report <- function(tasks, checks_by_function, versions, absent) {
     default <- function(x, y) {
         if (identical(x, y)) return(TRUE)
         if (!identical(typeof(x), typeof(y)) || !identical(attributes(x), attributes(y)))
@@ -89,6 +89,7 @@ cv_report <- function(tasks, checks, versions, absent) {
                 collapse = " / ")
             rows[[length(rows) + 1L]] <- add("<conditions>", list(same,
                 if (same) "same" else paste(info(x), "to", info(y))))
+            checks <- checks_by_function[[x$fn]]
             for (check in names(checks)) {
                 rows[[length(rows) + 1L]] <- add(check,
                     compare(x$checks[[check]], y$checks[[check]], checks[[check]]$compare))

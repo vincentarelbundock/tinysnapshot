@@ -24,7 +24,10 @@ current working tree, including uncommitted files.}
 
 \item{tests}{Test directories or individual files relative to that root.}
 
-\item{functions}{Names of package functions to record. NULL selects exported
+\item{functions}{A character vector runs every check on each named package
+function. Alternatively, supply a named list mapping each function to its
+complete character vector of check names. Use \code{character(0)} for conditions
+only. NULL runs every check on exported
 nonprimitive package closures, excluding S4 generics and re-exports.}
 
 \item{checks}{Named list of extractors or lists containing extract and compare
@@ -56,7 +59,11 @@ for the duration of the calling R session.
 }
 \examples{
 \dontrun{
-compare_versions("main", functions = "predict_score",
-  checks = list(columns = names, rows = nrow))
+compare_versions("main",
+  functions = list(datagrid = c("grid_columns", "rows"), predictions = c("columns", "rows")),
+  checks = list(columns = colnames, rows = nrow, grid_columns = function(x) {
+    cols <- colnames(x)
+    cols[cols != "rowid"]
+  }))
 }
 }
