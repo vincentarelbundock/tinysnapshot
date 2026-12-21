@@ -1,4 +1,4 @@
-# `tinysnapshot`: Snapshots for unit tests in `R` using the `tinytest` framework.
+# `tinysnapshot` for R
 
 `tinytest` is a ["lightweight, but full-featured package for unit testing in `R`"](https://cran.r-project.org/package=tinytest) created by Mark van der Loo.
 
@@ -9,6 +9,8 @@
 3. Displaying a visual "diff" to facilitate comparison when a test fails.
 
 Under the hood, `tinysnapshot` uses [the `magick` package](https://cran.r-project.org/package=magick) by Jeroen Ooms to read and compare images, and [the `diffobj`package](https://CRAN.R-project.org/package=diffobj) by Brodie Gaslam to compare printed output.
+
+The development version also supports [differential testing](#differential-testing) with `tinytest` and `testthat`.
 
 ## Installation
 
@@ -27,6 +29,72 @@ You may also want to install additional packages to benefit from extra features:
 ```r
 install.packages(c("rsvg", "ragg", "svglite"))
 ```
+
+## Differential testing
+
+A test that checks the number of rows in a data frame can pass even if a column
+disappears. The experimental `differential_packages()` runs existing tests
+against two versions of the same package and compares the recorded function
+results, errors, warnings, and messages. It can flag changes that the assertions
+in your tests never check.
+
+From a package repository, compare the `main` branch with your working tree,
+including uncommitted changes. Install the development version of
+`tinysnapshot` and the dependencies needed to build and test both versions first.
+
+```r
+library(tinysnapshot)
+
+# Run the entire suite
+report <- differential_packages("main")
+print(report)
+
+# Select a single tinytest file
+differential_packages("main", tests = "inst/tinytest/test-fit.R")
+
+# Select multiple testthat files
+differential_packages("main", tests = c(
+    "tests/testthat/test-fit.R",
+    "tests/testthat/test-predict.R"
+))
+```
+
+Use paths relative to the repository root. A selected file can exist in just
+one version. Both versions run the original tests plus any added or modified
+test files from the newer version.
+
+By default the runner looks for `inst/tinytest` first, then `tests/testthat`.
+If you use both frameworks, run each suite separately with
+`framework = "tinytest"` or `framework = "testthat"`. For testthat, install
+`testthat` 3.3.2 or later. Each file runs in a fresh R process with its own
+copy of the test directory, including helpers and fixtures.
+
+### Choosing what to compare
+
+By default the runner compares complete return values. For example, a model
+attached to a data frame can include fit times that vary between runs.
+In the `insight` repository, you can focus on the grid returned by
+`get_datagrid()` by removing the attached model before comparing results.
+
+```r
+report <- differential_packages(
+    "main",
+    tests = "tests/testthat/test-get_datagrid.R",
+    functions = "get_datagrid",
+    checks = list(grid = function(x) {
+        attr(x, "model") <- NULL
+        x
+    }),
+    replicate = TRUE
+)
+```
+
+Start with `report$differences` for grouped changes and example source lines.
+Check `report$coverage` for skips and errors and `report$unmatched` for calls
+seen on only one side. An early error can prevent later calls from running.
+`report$tests` lists expectations that passed on only one side. With
+`replicate = TRUE`, inspect `report$instability` for differences between
+repeated runs of the same version.
 
 ## Visual expectations: `expect_snapshot_plot()`
 

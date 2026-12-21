@@ -1,15 +1,39 @@
-#' Compare function results across two package versions
+#' Differential testing across two package versions
 #'
-#' Experimental. Runs tinytest files in fresh R processes using private package
-#' installations. Both versions run the old tests and any changed or added new
-#' test files. Each side starts with the same random seed. Calls in child
-#' processes are outside recorder coverage. Identical installations can be reused
-#' for the duration of the calling R session.
+#' Experimental. Run an existing tinytest or testthat suite against two versions
+#' of the same package. Compare return values and conditions even when the
+#' tests pass on both versions.
+#'
+#' @details
+#' Install the build and test dependencies of both versions before running.
+#' The runner installs each version in a private library and runs each selected
+#' file in a fresh R process with a copy of its directory. Both versions run
+#' the old files and any added or modified new files with the same initial
+#' random seed. Identical installations can be reused within the R session.
+#'
+#' Calls are matched by function and call signature within a tinytest expression
+#' or a testthat description and source line. Repeated matches are paired in
+#' execution order. The same call expression can receive different argument
+#' values. Calls in child processes are outside recorder coverage.
+#'
+#' Review skips, errors and unmatched calls before interpreting the results.
+#' A difference can reflect an intended change or an unstable result. Use
+#' `replicate = TRUE` to check repeatability, or select the relevant parts
+#' of the return value with `checks`.
 #' @param old,new Git references relative to the current repository, or directories
 #'   starting with a dot, slash, tilde, or drive letter. A NULL new uses the
 #'   current working tree, including uncommitted files.
 #' @param package Package directory relative to the version root.
-#' @param tests Test directories or individual files relative to that root.
+#' @param tests A character vector of files or directories relative to the version
+#'   root. Omit to run the entire suite in `inst/tinytest` or `tests/testthat`
+#'   under the package directory. A directory selects test scripts starting with
+#'   `test` and ending in `.R` or `.r`. A file may exist in just one version.
+#' @param framework Test runner. By default prefer tinytest when both directories
+#'   exist in the old package. With explicit paths, a `testthat` directory selects
+#'   testthat. Set this explicitly for nonstandard paths. Use one runner per call.
+#'   Testthat requires version 3.3.2 or later and runs each file with its
+#'   helpers, setup and teardown. Coverage flags
+#'   files containing skips, including partially skipped files.
 #' @param functions A character vector runs every check on each named package
 #'   function. Alternatively, supply a named list mapping each function to its
 #'   complete character vector of check names. Use `character(0)` for conditions
@@ -26,13 +50,29 @@
 #'   error is a difference. Conditions are compared for every matched call.
 #' @param replicate Run each version twice to identify unstable comparisons.
 #' @param jobs Maximum number of concurrent workers.
-#' @return An object containing versions, per-check results, grouped differences,
-#'   file coverage, unmatched calls, and tests passing on only one side.
-#'   With replication, `instability` contains checks that differed across runs
-#'   of the same version. `suite` identifies the source of the tests.
+#' @return A `version_comparison` object with the following components.
+#'   * `versions` identifies the revisions or directories compared.
+#'   * `absent` lists selected functions unavailable on each side.
+#'   * `results` contains one row per check on a matched call, including
+#'     `<conditions>`. A missing `same` value indicates no comparison.
+#'   * `differences` groups changes from the first run by function, check and
+#'     detail, with counts and an example file and line.
+#'   * `coverage` records call counts, skips and errors for each file run.
+#'   * `unmatched` lists calls recorded on only one side.
+#'   * `tests` lists expectations passing on only one side.
+#'   * `instability` contains checks that differed on repeated runs of one version.
+#'
+#'   In the result tables, `suite` identifies which version supplied the tests.
+#'   The `comparison` column distinguishes cross-version comparisons
+#'   (`"versions"`) from repeat runs (`"old"` or `"new"`).
 #' @examples
 #' \dontrun{
-#' compare_versions("main",
+#' # Whole suite, one file, or a selection of files
+#' differential_packages("main")
+#' differential_packages("main", tests = "inst/tinytest/test-print.R")
+#' differential_packages("main", tests = c("tests/testthat/test-fit.R", "tests/testthat/test-predict.R"))
+#'
+#' differential_packages("main",
 #'   functions = list(datagrid = c("grid_columns", "rows"), predictions = c("columns", "rows")),
 #'   checks = list(columns = colnames, rows = nrow, grid_columns = function(x) {
 #'     cols <- colnames(x)
@@ -40,9 +80,11 @@
 #'   }))
 #' }
 #' @export
-compare_versions <- function(old, new = NULL, package = ".",
-                             tests = file.path(package, "inst/tinytest"),
-                             functions = NULL, checks = NULL, replicate = FALSE, jobs = 1) {
+differential_packages <- function(old, new = NULL, package = ".",
+                                  tests = NULL, functions = NULL, checks = NULL,
+                                  replicate = FALSE, jobs = 1,
+                                  framework = c("auto", "tinytest", "testthat")) {
+    framework <- match.arg(framework)
     selection <- NULL
     if (is.list(functions) && !is.null(functions)) {
         selection <- functions
@@ -74,7 +116,7 @@ compare_versions <- function(old, new = NULL, package = ".",
     }
     relative <- function(x) is.character(x) && length(x) && !anyNA(x) &&
         all(nzchar(x)) && !any(grepl("^(~|/|[A-Za-z]:)|(^|/)\\.\\.(/|$)", x))
-    stopifnot(length(package) == 1L, relative(package), relative(tests))
+    stopifnot(length(package) == 1L, relative(package), is.null(tests) || relative(tests))
     work <- tempfile("compare-versions-")
     dir.create(work)
     on.exit(unlink(work, recursive = TRUE))
@@ -84,6 +126,26 @@ compare_versions <- function(old, new = NULL, package = ".",
     packages <- vapply(paths, function(p) read.dcf(file.path(p, "DESCRIPTION"), "Package")[1], "")
     if (packages[[1]] != packages[[2]]) stop("Package names differ")
     pkg <- packages[[1]]
+    dirs <- c(tinytest = "inst/tinytest", testthat = "tests/testthat")
+    if (framework == "auto") {
+        if (is.null(tests)) {
+            for (path in paths) {
+                present <- names(dirs)[dir.exists(file.path(path, dirs))]
+                if (length(present)) break
+            }
+            if (!length(present)) stop("No inst/tinytest or tests/testthat directory found")
+            framework <- present[1]
+        } else {
+            has_testthat <- any(grepl("(^|/)testthat(/|$)", tests))
+            if (has_testthat && any(grepl("(^|/)tinytest(/|$)", tests)))
+                stop("Run tinytest and testthat suites separately")
+            framework <- if (has_testthat) "testthat" else "tinytest"
+        }
+    }
+    if (is.null(tests)) tests <- file.path(package, dirs[[framework]])
+    if (framework == "testthat" && !requireNamespace("testthat", quietly = TRUE,
+        versionCheck = list(op = ">=", version = "3.3.2")))
+        stop("Install testthat >= 3.3.2 to run testthat suites")
     files <- lapply(versions, function(v) {
         unlist(lapply(tests, function(t) {
             p <- file.path(v$root, t)
@@ -93,8 +155,10 @@ compare_versions <- function(old, new = NULL, package = ".",
             } else if (file.exists(p)) t
         }), use.names = FALSE)
     })
-    if (!all(file.exists(file.path(versions$old$root, tests))) || !length(files$old))
-        stop("Missing old tests")
+    missing_paths <- tests[!file.exists(file.path(versions$old$root, tests)) &
+        !file.exists(file.path(versions$new$root, tests))]
+    if (length(missing_paths)) stop("Missing tests: ", paste(missing_paths, collapse = ", "))
+    if (!length(files$old) && !length(files$new)) stop("No test files found")
     inputs <- lapply(versions, function(v) file.path(v$root, files$new))
     modified <- if (length(files$new)) files$new[!files$new %in% files$old |
         unname(tools::md5sum(inputs$old)) != unname(tools::md5sum(inputs$new))]
@@ -119,7 +183,7 @@ compare_versions <- function(old, new = NULL, package = ".",
     tasks <- list()
     for (suite in names(suites)) for (file in suites[[suite]]) {
         for (run in seq_len(if (replicate) 2 else 1)) for (side in names(versions)) {
-            tasks[[length(tasks) + 1L]] <- list(side = side, suite = suite, name = file,
+            tasks[[length(tasks) + 1L]] <- list(side = side, suite = suite, name = file, framework = framework,
                 run = run, file = file.path(versions[[suite]]$root, file),
                 out = file.path(work, paste0("events", length(tasks))))
         }

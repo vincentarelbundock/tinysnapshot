@@ -1,4 +1,4 @@
-# In-process recorder for compare_versions().
+# In-process recorder for differential_packages().
 #
 # Each target function's body is wrapped, in the loaded namespace of a disposable
 # process, so that its return value and conditions are written to disk. We do not
@@ -34,14 +34,6 @@ signature_of <- function(call) {
     substr(gsub("[[:space:]]+", " ", out), 1, 2000)
 }
 
-# The frame of tinytest::run_test_file() holds the index of the current expression.
-tinytest_frame <- function() {
-    for (f in sys.frames()) {
-        if (all(c("parsed", "sidefx", "o") %in% ls(f))) return(f)
-    }
-    NULL
-}
-
 # Exported functions which belong to the package: no re-exports, data or S4 generics.
 recordable <- function(pkg, functions = NULL) {
     ns <- asNamespace(pkg)
@@ -53,11 +45,10 @@ recordable <- function(pkg, functions = NULL) {
 }
 
 # Extractors are indexed first by recorded function, then by check name.
-recorder_new <- function(dir, functions, extract) {
+recorder_new <- function(dir, functions, extract, location) {
     stack <- list()
     busy <- FALSE
     n <- 0L
-    frame <- NULL
     ns <- NULL
     no_value <- structure(list(), class = "diff_no_value")
     captured <- 0L
@@ -94,7 +85,6 @@ recorder_new <- function(dir, functions, extract) {
             }
         }
         n <<- n + 1L
-        if (is.null(frame)) frame <<- tinytest_frame()
         depth <- length(stack) + 1L
         here <- sys.parent()
         role <- "top"
@@ -108,11 +98,11 @@ recorder_new <- function(dir, functions, extract) {
                 }
             }
         }
+        pos <- if (role != "internal") location()
         ev <- list(
             id = n, parent = if (depth > 1L) stack[[depth - 1L]]$id else 0L,
             depth = depth, fn = fn, role = role,
-            expr = if (is.null(frame)) NA_integer_ else as.integer(frame$i),
-            line = if (is.null(frame)) NA_integer_ else as.integer(frame$o$fst),
+            expr = pos$expr, line = pos$line,
             signature = signature_of(call), environment = parent.frame(),
             conditions = list(), last_error = NULL, frame = here)
         stack[[depth]] <<- ev
@@ -181,13 +171,25 @@ recorder_new <- function(dir, functions, extract) {
         }
     }
 
+    original_call <- function(call, original) {
+        call[[1L]] <- original
+        call
+    }
+
     wrap <- function(fn, pkg) {
         ns <<- asNamespace(pkg)
         f <- get(fn, envir = ns, inherits = FALSE)
+        code <- body(f)
+        # UseMethod must run in the generic's own frame, not in a promise
+        # forced by withCallingHandlers(). Replay the unevaluated call in
+        # its caller, substituting the original generic to avoid recursion.
+        if ("UseMethod" %in% all.names(code)) {
+            code <- bquote(eval(.(original_call)(sys.call(), .(f)), parent.frame()))
+        }
         body(f) <- bquote({
             .(enter)(.(fn), sys.call(), parent.frame())
             on.exit(.(leave)(.(fn), returnValue(.(no_value))))
-            withCallingHandlers(.(body(f)), condition = .(handler)())
+            withCallingHandlers(.(code), condition = .(handler)())
         })
         attr(f, "diff_recorded") <- TRUE
         unlockBinding(fn, ns)

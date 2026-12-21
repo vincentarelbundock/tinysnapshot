@@ -29,7 +29,7 @@ local({
         broken = function(x) stop("failed"), id = function(x) x$rowid,
         process = function(x) Sys.getpid(),
         custom = list(extract = length, compare = function(old, new) old >= new))
-    x <- compare_versions(old, new, checks = checks, replicate = TRUE, jobs = 2)
+    x <- differential_packages(old, new, checks = checks, replicate = TRUE, jobs = 2)
     expect_equal(nrow(x$coverage), 8L)
     expect_equal(sum(grepl("continued", x$coverage$errors)), 4L)
     expect_true(nrow(x$instability) > 0L && all(x$instability$check == "process"))
@@ -47,6 +47,9 @@ local({
     expect_true(all(!cross$same[cross$check == "id"]))
     expect_true(all(cross$same[cross$check == "custom"]))
     expect_true(all(!cross$same[cross$check == "<conditions>"]))
+    added <- differential_packages(old, new, tests = "inst/tinytest/test-added.R")
+    expect_equal(added$coverage$suite, c("new", "new"))
+    expect_equal(added$coverage$calls, c(1L, 1L))
     for (path in c(old, new)) {
         writeLines(c("export(sample_value)", "export(other)"), file.path(path, "NAMESPACE"))
         writeLines("other <- function() 3L", file.path(path, "R", "other.R"))
@@ -60,17 +63,18 @@ local({
             x
         },
         compare = function(old, new) "custom comparison"))
-    scoped <- compare_versions(old, new, tests = "inst/tinytest/test-scoped.R",
+    scoped <- differential_packages(old, new, tests = "inst/tinytest/test-scoped.R",
         functions = list(sample_value = "fields", other = "number"), checks = scoped_checks)
+    expect_equal(scoped$coverage$file, rep("inst/tinytest/test-scoped.R", 2))
     expect_false(file.exists(marker))
     expect_equal(scoped$results$check[scoped$results$fn == "sample_value"], c("<conditions>", "fields"))
     expect_equal(scoped$results$check[scoped$results$fn == "other"], c("<conditions>", "number"))
     expect_equal(scoped$differences$detail[scoped$differences$fn == "other"], "custom comparison")
-    only <- compare_versions(old, new, tests = "inst/tinytest/test-scoped.R",
+    only <- differential_packages(old, new, tests = "inst/tinytest/test-scoped.R",
         functions = list(sample_value = character(0)))
     expect_equal(only$results$check, "<conditions>")
     expect_false(only$results$same)
-    expect_error(compare_versions(old, functions = list(other = "typo")),
+    expect_error(differential_packages(old, functions = list(other = "typo")),
         "Unknown check 'typo' for function 'other'")
     # A working tree includes edits and added tests after the named commit.
     wd <- setwd(old)
@@ -83,13 +87,13 @@ local({
     writeLines("sample_value <- function() list(a = 1)", "R/value.R")
     writeLines("x <- sample_value()", "inst/tinytest/test-added.R")
     setwd("R")
-    tree <- compare_versions("HEAD", checks = list(fields = names))
+    tree <- differential_packages("HEAD", checks = list(fields = names))
     expect_equal(tree$versions$new, normalizePath(old))
     expect_equal(nchar(tree$versions$old), 40L)
     expect_true(any(tree$differences$detail == "removed rowid"))
     expect_true(any(tree$coverage$suite == "new"))
-    expect_error(compare_versions("HEAD", functions = "nosuchfunction"), "Unknown functions")
-    expect_error(compare_versions(old, new, checks = list(bad = list(extract = names))),
+    expect_error(differential_packages("HEAD", functions = "nosuchfunction"), "Unknown functions")
+    expect_error(differential_packages(old, new, checks = list(bad = list(extract = names))),
         "Invalid check")
 })
 
