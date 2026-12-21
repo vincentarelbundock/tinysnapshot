@@ -7,8 +7,9 @@
 #' When the expectation is checked for the first time, the expectation fails and
 #' a reference plot is saved to the `inst/tinytest/_tinysnapshot` folder.
 #'
-#' When the expectation fails, the reference plot, the new plot, and a diff are
-#' saved to the `inst/tinytest/label` folder. Call the `review()` function to compare.
+#' When a plot differs and `review = TRUE`, inspect the comparison image in
+#' `inst/tinytest/_tinysnapshot_review`. By default it shows the reference plot,
+#' the current plot and the differences side by side.
 #'
 #' To update a snapshot, delete the reference file from the `_tinysnapshot`
 #' folder and run the test suite again.
@@ -27,7 +28,7 @@
 #' @param metric string with a metric from `magick::metric_types()` such as `"AE"` or `"phash"`.
 #' @param fuzz relative color distance between 0 and 100 to be considered similar.
 #' @param style A character vector to control the panels of the diff image saved to file. The order and number of entries controls the side-by-side panels. Allowable values are: "old", "new", "diff".
-#' @param review logical. TRUE if a a diff plot should be saved to file for review when the expectation fails.
+#' @param review logical. TRUE if a diff plot should be saved to file for review when the expectation fails.
 #' @param os character vector of operating systems on which the test should be run (e.g., "Windows", "Linux", "Darwin"). Tests are skipped when no element of the vector matches the output of: `Sys.info()["sysname"]`
 #' @param skip logical. If TRUE, the test is skipped (with a message). Default: TRUE when the session is not interactive and neither the `NOT_CRAN` nor the `R_COVR` environment variable is set to "true".
 #' @param info a string with user-supplied context shown when the test fails, prepended to the internal message.

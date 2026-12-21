@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/articles/ci.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/articles/differential.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/articles/functions.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/articles/plots.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/articles/print.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/reference/differential_functions.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/reference/differential_packages.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/reference/expect_equivalent_images.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/reference/expect_snapshot_plot.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/reference/expect_snapshot_print.html</loc></url>
+  <url><loc>https://vincentarelbundock.github.io/tinysnapshot/reference/</loc></url>
+</urlset>

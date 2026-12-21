@@ -1,15 +1,34 @@
 # Executed in a disposable R process with the selected library first.
-run_file <- function(task, lib, pkg, functions, extract, here) {
+run_file <- function(task, lib, pkg, functions, extract, here, implementation) {
     source(file.path(here, "capture.R"), local = TRUE)
     libs <- unique(c(lib, .libPaths()))
     .libPaths(libs)
     Sys.setenv(R_LIBS = paste(libs, collapse = .Platform$path.sep))
-    stopifnot(normalizePath(dirname(getNamespaceInfo(loadNamespace(pkg), "path"))) ==
-        normalizePath(lib))
     runner <- if (task$framework == "testthat") testthat_runner() else tinytest_runner()
     rec <- recorder_new(task$out, functions, extract, runner$location)
-    recorded <- rec$install(pkg)
-    suppressPackageStartupMessages(library(pkg, character.only = TRUE))
+    bind <- function(env) NULL
+    if (is.null(implementation)) {
+        stopifnot(normalizePath(dirname(getNamespaceInfo(loadNamespace(pkg), "path"))) ==
+            normalizePath(lib))
+        recorded <- rec$install(pkg)
+    } else {
+        target <- rec$substitute_function(pkg, implementation)
+        name <- functions[[1L]]
+        recorded <- if (is.null(pkg) || pkg == "base") character() else name
+        bind <- function(env) {
+            assign(name, target, envir = env)
+            # Never change the worker's base namespace.
+            if (identical(pkg, "base")) {
+                env[["::"]] <- function(package, fun) {
+                    if (identical(as.character(substitute(package)), "base") &&
+                        identical(as.character(substitute(fun)), name)) return(target)
+                    getExportedValue(as.character(substitute(package)), as.character(substitute(fun)))
+                }
+            }
+        }
+    }
+    if (!is.null(pkg) && pkg != "base")
+        suppressPackageStartupMessages(library(pkg, character.only = TRUE))
     # Give each worker a writable copy, including helpers and fixtures.
     wd <- tempfile()
     dir.create(wd)
@@ -17,7 +36,7 @@ run_file <- function(task, lib, pkg, functions, extract, here) {
     file <- file.path(wd, basename(dirname(task$file)), basename(task$file))
     setwd(dirname(file))
     set.seed(1L)
-    result <- runner$run(file, pkg)
+    result <- runner$run(file, pkg, bind)
     events <- list.files(task$out, "^e[0-9]+\\.rds$", full.names = TRUE)
     lost <- rec$count() - length(events) + rec$lost()
     if (lost || !rec$intact(pkg, recorded))
@@ -37,14 +56,16 @@ tinytest_runner <- function() {
     # tinytest's expectation environment, and work done before an expression fails.
     scope$eval <- function(expr, envir) {
         frame <- parent.frame()
+        if (is.na(pos$expr)) scope$bind_target(envir)
         pos <<- list(expr = as.integer(frame$i), line = as.integer(frame$o$fst))
         on.exit(skipped <<- isTRUE(frame$o$exit))
         tryCatch(base::eval(expr, envir), error = function(e) {
             errors <<- c(errors, sprintf("line %s: %s", frame$o$fst, conditionMessage(e)))
         })
     }
-    run <- function(file, pkg) {
+    run <- function(file, pkg, bind) {
         suppressPackageStartupMessages(library(tinytest))
+        scope$bind_target <- bind
         tt <- runner(file, verbose = 0, color = FALSE)
         tests <- lapply(tt, function(x) list(line = as.integer(attr(x, "fst")),
             call = paste(deparse(attr(x, "call")), collapse = " "), pass = as.logical(x)[1]))
@@ -98,8 +119,10 @@ testthat_runner <- function() {
                 }
             }
         ))
-    run <- function(file, pkg) {
-        testthat::test_file(file, package = pkg, reporter = reporter$new(),
+    run <- function(file, pkg, bind) {
+        env <- testthat::test_env(if (!identical(pkg, "base")) pkg)
+        bind(env)
+        testthat::test_file(file, package = pkg, env = env, reporter = reporter$new(),
             stop_on_failure = FALSE)
         list(tests = tests, errors = errors, skipped = skipped)
     }

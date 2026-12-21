@@ -10,8 +10,8 @@ Authors@R:
              comment = c(ORCID = "0000-0003-2042-7063")))
 Maintainer: Vincent Arel-Bundock <vincent.arel-bundock@umontreal.ca>
 Description: Snapshots for unit tests using the 'tinytest' framework for R. Includes expectations to test base R and 'ggplot2' plots as well as console output from print().
-    Differential testing compares function results and conditions across two
-    versions of a package using existing 'tinytest' or 'testthat' tests.
+    Differential testing compares two functions or two versions of a package
+    using existing 'tinytest' or 'testthat' tests.
 License: GPL (>= 3)
 URL: https://github.com/vincentarelbundock/tinysnapshot
 BugReports: https://github.com/vincentarelbundock/tinysnapshot/issues

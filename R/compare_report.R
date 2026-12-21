@@ -56,7 +56,7 @@ cv_report <- function(tasks, checks_by_function, versions, absent) {
         pair <- tasks[indices]
         within_side <- identical(pair[[1]]$side, pair[[2]]$side)
         t <- pair[[1]]
-        context <- data.frame(suite = t$suite, file = t$name, run = t$run,
+        context <- data.frame(file = t$name, run = t$run,
             comparison = if (within_side) t$side else "versions")
         if (!within_side) for (p in pair) {
             r <- p$result
@@ -109,8 +109,7 @@ cv_groups <- function(results) {
         results$comparison == "versions"), , drop = FALSE]
     if (!nrow(diff)) return(data.frame())
     by <- c("fn", "check", "detail")
-    counts <- stats::aggregate(list(objects = rep(1L, nrow(diff)),
-        old_tests = as.integer(diff$suite == "old"), new_tests = as.integer(diff$suite == "new")),
+    counts <- stats::aggregate(list(objects = rep(1L, nrow(diff))),
         diff[by], sum)
     examples <- diff[!duplicated(diff[by]), c(by, "file", "line")]
     merge(counts, examples, by = by)
@@ -128,14 +127,14 @@ print.version_comparison <- function(x, ...) {
     if (nrow(r)) r <- r[r$comparison == "versions", , drop = FALSE]
     if (nrow(r)) {
         status <- ifelse(is.na(r$same), r$detail, ifelse(r$same, "same", "different"))
-        print(table(r$suite, r$check, status, dnn = c("suite", "check", "result")))
+        print(table(r$check, status, dnn = c("check", "result")))
     }
     if (nrow(x$differences)) {
         for (i in seq_len(nrow(x$differences))) {
             d <- x$differences[i, ]
-            cat(sprintf("%s() / %s: %s (%d objects, %d from old tests, %d from new tests; %s:%s)\n",
+            cat(sprintf("%s() / %s: %s (%d objects; %s:%s)\n",
                 d$fn, d$check, gsub("[[:space:]]+", " ", d$detail),
-                d$objects, d$old_tests, d$new_tests, d$file, d$line))
+                d$objects, d$file, d$line))
         }
         if (max(cov$run) == 1) cat("Use replicate = TRUE to investigate random differences.\n")
     } else cat("No differences among compared checks.\n")

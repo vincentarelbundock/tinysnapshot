@@ -28,7 +28,7 @@ expect_equivalent_images(
 
 \item{style}{A character vector to control the panels of the diff image saved to file. The order and number of entries controls the side-by-side panels. Allowable values are: "old", "new", "diff".}
 
-\item{review}{logical. TRUE if a a diff plot should be saved to file for review when the expectation fails.}
+\item{review}{logical. TRUE if a diff plot should be saved to file for review when the expectation fails.}
 
 \item{diffpath}{path where to save an image which shows the differences between \code{current} and \code{target}. \code{NULL} means that the diff image is not saved.}
 }

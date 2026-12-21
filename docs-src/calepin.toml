@@ -1,0 +1,78 @@
+theme = "./theme"
+title = "tinysnapshot"
+description = "Snapshot and differential testing for R packages."
+base-url = "https://vincentarelbundock.github.io/tinysnapshot"
+favicon = "assets/mark.svg"
+search = "pagefind"
+pdf = false
+typ = false
+
+[static]
+include = ["assets/**"]
+
+[[menus.main]]
+target = "articles/plots.typ"
+label = "Plots"
+
+[[menus.main]]
+target = "articles/print.typ"
+label = "Print"
+
+[[menus.main]]
+target = "articles/differential.typ"
+label = "Differential testing"
+
+[[menus.main]]
+target = "articles/functions.typ"
+label = "Functions"
+
+[[menus.main]]
+target = "articles/ci.typ"
+label = "Reproducibility"
+
+[[menus.main]]
+target = "reference/index.typ"
+label = "R reference"
+
+[[menus.social]]
+target = "https://github.com/vincentarelbundock/tinysnapshot"
+label = "{icon:github}"
+aria-label = "GitHub"
+
+[[footer.item]]
+label = "© 2026 Vincent Arel-Bundock"
+
+[[footer.item]]
+label = "Made with Calepin."
+target = "https://vincentarelbundock.github.io/calepin"
+
+[toc]
+enabled = true
+depth = 3
+
+[sidebar]
+fold = true
+
+[[sidebar.section]]
+  [[sidebar.section.item]]
+  target = "index.typ"
+
+[[sidebar.section]]
+title = "Articles"
+  [[sidebar.section.item]]
+  target = "articles/plots.typ"
+  [[sidebar.section.item]]
+  target = "articles/print.typ"
+  [[sidebar.section.item]]
+  target = "articles/differential.typ"
+  [[sidebar.section.item]]
+  target = "articles/functions.typ"
+  [[sidebar.section.item]]
+  target = "articles/ci.typ"
+
+[[sidebar.section]]
+title = "R reference"
+  [[sidebar.section.item]]
+  target = "reference/index.typ"
+  [[sidebar.section.item]]
+  glob = "reference/*.typ"

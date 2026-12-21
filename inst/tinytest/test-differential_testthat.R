@@ -30,6 +30,8 @@ local({
     }
     old <- make("old")
     new <- make("new")
+    wd <- setwd(new)
+    on.exit(setwd(wd), add = TRUE, after = FALSE)
     x <- differential_packages(old, new, jobs = 2)
     expect_equal(nrow(x$coverage), 10L)
     forms <- subset(x$coverage, basename(file) == "test-forms.R")
@@ -46,7 +48,7 @@ local({
     expect_equal(nrow(values), 25L)
     expect_false(anyNA(values$line))
     expect_equal(sum(!values$same, na.rm = TRUE), 24L)
-    expect_equal(sum(values$suite == "new"), 1L)
+    expect_equal(sum(basename(values$file) == "test-added.R"), 1L)
     conditions <- subset(x$results, check == "<conditions>" & !same)
     expect_equal(nrow(conditions), 3L)
     expect_true(all(grepl("old.*to.*new", conditions$detail)))
@@ -66,13 +68,17 @@ local({
     selected <- c("tests/testthat/test-legacy.r", "tests/testthat/test-added.R")
     two <- differential_packages(old, new, tests = selected, jobs = 2)
     expect_equal(two$coverage$file, rep(selected, each = 2))
-    expect_equal(two$coverage$suite, c("old", "old", "new", "new"))
+    expect_equal(two$coverage$calls, rep(1L, 4))
 
-    # An explicit runner also works for a file outside the conventional layout.
-    for (path in c(old, new)) {
-        file.rename(file.path(path, "tests", "testthat"), file.path(path, "custom"))
-    }
-    custom <- differential_packages(old, new, tests = "custom/test-legacy.r", framework = "testthat")
-    expect_equal(custom$tests$passing, "old")
-    expect_equal(custom$coverage$calls, c(1L, 1L))
+    dir.create("inst/tinytest", recursive = TRUE)
+    writeLines("expect_equal(value(17), 17)", "inst/tinytest/test-tiny.R")
+    mixed <- differential_packages(old, new,
+        tests = c("tests/testthat/test-legacy.r", "inst/tinytest"), jobs = 2)
+    expect_equal(mixed$coverage$calls, rep(1L, 4))
+    expect_equal(mixed$tests$passing, c("old", "old"))
+    expect_false(any(nzchar(mixed$coverage$errors)))
+
+    file.copy("tests/testthat/test-legacy.r", "custom.R")
+    expect_error(differential_packages(old, new, tests = "custom.R"),
+        "directory named tinytest or testthat")
 })

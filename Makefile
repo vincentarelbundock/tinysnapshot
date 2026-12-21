@@ -22,5 +22,17 @@ testall: install ## Run all tests with build and install
 testone: ## Run a single test file (use testfile=path/to/file.R)
 	Rscript -e "pkgload::load_all();tinytest::run_test_file('$(testfile)')"
 
-deploy: install ## Deploy package documentation website
+deploy: install ## Deploy the legacy pkgdown site
 	Rscript -e "pkgdown::deploy_to_branch()"
+
+.PHONY: reference website serve
+
+reference: ## Generate the R reference using typst-doc
+	Rscript scripts/build-reference.R
+
+website: reference ## Build the Calepin site into docs/
+	calepin compile docs-src docs
+	touch docs/.nojekyll
+
+serve: reference ## Preview the Calepin site locally
+	calepin watch docs-src docs --serve --open

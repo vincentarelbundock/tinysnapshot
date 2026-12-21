@@ -1,4 +1,4 @@
-# In-process recorder for differential_packages().
+# In-process recorder for differential testing.
 #
 # Each target function's body is wrapped, in the loaded namespace of a disposable
 # process, so that its return value and conditions are written to disk. We do not
@@ -176,9 +176,7 @@ recorder_new <- function(dir, functions, extract, location) {
         call
     }
 
-    wrap <- function(fn, pkg) {
-        ns <<- asNamespace(pkg)
-        f <- get(fn, envir = ns, inherits = FALSE)
+    wrap <- function(fn, f) {
         code <- body(f)
         # UseMethod must run in the generic's own frame, not in a promise
         # forced by withCallingHandlers(). Replay the unevaluated call in
@@ -192,16 +190,55 @@ recorder_new <- function(dir, functions, extract, location) {
             withCallingHandlers(.(code), condition = .(handler)())
         })
         attr(f, "diff_recorded") <- TRUE
-        unlockBinding(fn, ns)
-        assign(fn, f, envir = ns)
-        lockBinding(fn, ns)
+        f
+    }
+
+    replace <- function(fn, f, env) {
+        locked <- bindingIsLocked(fn, env)
+        if (locked) unlockBinding(fn, env)
+        assign(fn, f, envir = env)
+        if (locked) lockBinding(fn, env)
+    }
+
+    substitute_function <- function(pkg, implementation) {
+        fn <- functions[[1L]]
+        # Retain closure formals and the original call for match.call().
+        f <- if (is.primitive(implementation)) {
+            wrap(fn, function(...) eval(original_call(sys.call(), implementation), parent.frame()))
+        } else {
+            wrap(fn, implementation)
+        }
+        if (!is.null(pkg) && pkg != "base") {
+            ns <<- asNamespace(pkg)
+            original <- get(fn, ns, inherits = FALSE)
+            # A replacement may call the original, e.g. function(x) stats::sd(x) + 1.
+            # In that case forward the nested call without re-entering the recorder.
+            if (!identical(original, implementation)) {
+                delegates <- function(caller) {
+                    length(stack) && identical(caller, stack[[length(stack)]]$environment)
+                }
+                body(f) <- bquote({
+                    if (.(delegates)(parent.frame())) {
+                        return(eval(.(original_call)(sys.call(), .(original)), parent.frame()))
+                    }
+                    .(body(f))
+                })
+                attr(f, "diff_recorded") <- TRUE
+            }
+            replace(fn, f, ns)
+            attached <- paste0("package:", pkg)
+            if (attached %in% search() && exists(fn, as.environment(attached), inherits = FALSE))
+                replace(fn, f, as.environment(attached))
+        }
+        f
     }
 
     # The package must not be attached yet: attaching copies the bindings.
     install <- function(pkg) {
         stopifnot(!paste0("package:", pkg) %in% search())
+        ns <<- asNamespace(pkg)
         have <- recordable(pkg, functions)
-        for (fn in have) wrap(fn, pkg)
+        for (fn in have) replace(fn, wrap(fn, get(fn, ns, inherits = FALSE)), ns)
         have
     }
 
@@ -211,5 +248,6 @@ recorder_new <- function(dir, functions, extract, location) {
         }, logical(1)))
     }
 
-    list(install = install, intact = intact, count = function() captured, lost = function() lost)
+    list(install = install, substitute_function = substitute_function, intact = intact,
+        count = function() captured, lost = function() lost)
 }

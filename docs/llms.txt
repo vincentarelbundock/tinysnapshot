@@ -1,0 +1,18 @@
+# tinysnapshot
+
+> Snapshot and differential testing for R packages.
+
+## Pages
+
+- [Reproducible plots](https://vincentarelbundock.github.io/tinysnapshot/articles/ci.html): Control graphics devices, fonts and operating systems on CI and CRAN.
+- [Differential testing](https://vincentarelbundock.github.io/tinysnapshot/articles/differential.html): Compare two R functions or two package versions with tinytest or testthat.
+- [Functions](https://vincentarelbundock.github.io/tinysnapshot/articles/functions.html): Run existing tinytest or testthat tests against two R functions.
+- [Plot snapshots](https://vincentarelbundock.github.io/tinysnapshot/articles/plots.html): Test base R and ggplot2 graphics and inspect a visual diff.
+- [Printed output](https://vincentarelbundock.github.io/tinysnapshot/articles/print.html): Review changes in a printed table or model summary.
+- [Home](https://vincentarelbundock.github.io/tinysnapshot/): Check plots and printed output with tinytest, or compare package versions using tinytest and testthat.
+- [differential_functions](https://vincentarelbundock.github.io/tinysnapshot/reference/differential_functions.html): differential_functions() in tinysnapshot
+- [differential_packages](https://vincentarelbundock.github.io/tinysnapshot/reference/differential_packages.html): differential_packages() in tinysnapshot
+- [expect_equivalent_images](https://vincentarelbundock.github.io/tinysnapshot/reference/expect_equivalent_images.html): expect_equivalent_images() in tinysnapshot
+- [expect_snapshot_plot](https://vincentarelbundock.github.io/tinysnapshot/reference/expect_snapshot_plot.html): expect_snapshot_plot() in tinysnapshot
+- [expect_snapshot_print](https://vincentarelbundock.github.io/tinysnapshot/reference/expect_snapshot_print.html): expect_snapshot_print() in tinysnapshot
+- [Overview](https://vincentarelbundock.github.io/tinysnapshot/reference/): Functions in tinysnapshot.

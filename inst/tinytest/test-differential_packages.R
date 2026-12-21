@@ -25,6 +25,10 @@ local({
     }
     old <- make("old")
     new <- make("new")
+    wd <- setwd(new)
+    on.exit(setwd(wd), add = TRUE, after = FALSE)
+    # Only the local tests run, even when both package trees contain tests.
+    writeLines("stop('wrong suite')", file.path(old, "inst/tinytest/test-old.R"))
     checks <- list(fields = names, missing = function(x) NULL,
         broken = function(x) stop("failed"), id = function(x) x$rowid,
         process = function(x) Sys.getpid(),
@@ -35,8 +39,8 @@ local({
     expect_true(nrow(x$instability) > 0L && all(x$instability$check == "process"))
     fields <- subset(x$differences, check == "fields")
     expect_equal(fields$objects, 5L)
-    expect_equal(fields$old_tests, 4L)
-    expect_equal(fields$new_tests, 1L)
+    expect_false(any(grepl("wrong suite", x$coverage$errors)))
+    expect_false("suite" %in% names(x$coverage))
     expect_equal(fields$detail, "removed rowid")
     expect_equal(nrow(x$unmatched), 2L)
     expect_true(all(x$unmatched$side == "new"))
@@ -47,9 +51,19 @@ local({
     expect_true(all(!cross$same[cross$check == "id"]))
     expect_true(all(cross$same[cross$check == "custom"]))
     expect_true(all(!cross$same[cross$check == "<conditions>"]))
-    added <- differential_packages(old, new, tests = "inst/tinytest/test-added.R")
-    expect_equal(added$coverage$suite, c("new", "new"))
+    # Duplicate relative and absolute paths select a file only once.
+    added <- differential_packages("../old", ".", tests = c("inst/tinytest/test-added.R",
+        file.path(new, "inst/tinytest/test-added.R")))
+    expect_equal(added$coverage$file, rep("inst/tinytest/test-added.R", 2))
     expect_equal(added$coverage$calls, c(1L, 1L))
+    if (.Platform$OS.type == "unix") {
+        home <- callr::r(function() {
+            tinysnapshot::differential_packages("~/old", "~/new",
+                tests = "~/new/inst/tinytest/test-added.R", jobs = 2)
+        }, env = c(HOME = root))
+        expect_equal(home$versions$old, normalizePath(old))
+        expect_equal(home$coverage$calls, c(1L, 1L))
+    }
     for (path in c(old, new)) {
         writeLines(c("export(sample_value)", "export(other)"), file.path(path, "NAMESPACE"))
         writeLines("other <- function() 3L", file.path(path, "R", "other.R"))
@@ -77,8 +91,7 @@ local({
     expect_error(differential_packages(old, functions = list(other = "typo")),
         "Unknown check 'typo' for function 'other'")
     # A working tree includes edits and added tests after the named commit.
-    wd <- setwd(old)
-    on.exit(setwd(wd), add = TRUE, after = FALSE)
+    setwd(old)
     git <- function(args) stopifnot(system2("git", args, stdout = FALSE, stderr = FALSE) == 0L)
     git("init")
     git(c("add", "."))
@@ -86,19 +99,28 @@ local({
         "-c", "commit.gpgsign=false", "commit", "-m", "fixture"))
     writeLines("sample_value <- function() list(a = 1)", "R/value.R")
     writeLines("x <- sample_value()", "inst/tinytest/test-added.R")
-    setwd("R")
     tree <- differential_packages("HEAD", checks = list(fields = names))
     expect_equal(tree$versions$new, normalizePath(old))
     expect_equal(nchar(tree$versions$old), 40L)
     expect_true(any(tree$differences$detail == "removed rowid"))
-    expect_true(any(tree$coverage$suite == "new"))
+    expect_true(any(basename(tree$coverage$file) == "test-added.R"))
+    # A third directory can supply the same tests to two Git revisions.
+    external <- file.path(root, "external", "inst", "tinytest")
+    dir.create(external, recursive = TRUE)
+    writeLines("expect_warning(sample_value())", file.path(external, "test-external.R"))
+    setwd("R")
+    separate <- differential_packages("HEAD", "HEAD", tests = "../../external/inst/tinytest")
+    expect_equal(basename(separate$coverage$file), rep("test-external.R", 2))
+    expect_equal(separate$coverage$calls, c(1L, 1L))
+    expect_equal(nrow(separate$differences), 0L)
+    setwd(old)
     expect_error(differential_packages("HEAD", functions = "nosuchfunction"), "Unknown functions")
     expect_error(differential_packages(old, new, checks = list(bad = list(extract = names))),
         "Invalid check")
 })
 
 # A terminated worker has neither expectations nor a completed event list.
-failed <- list(suite = "old", name = "test-crash.R", run = 1L,
+failed <- list(name = "test-crash.R", run = 1L,
     result = list(errors = "worker exited", skipped = FALSE))
 empty <- tinysnapshot:::cv_report(list(c(failed, side = "old"), c(failed, side = "new")),
     list(value = list(extract = identity)), list(old = "old", new = "new"), list())

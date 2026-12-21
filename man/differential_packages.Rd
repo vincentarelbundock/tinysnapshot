@@ -6,27 +6,32 @@
 \usage{
 differential_packages(
   old,
-  new = NULL,
+  new = ".",
   package = ".",
   tests = NULL,
   functions = NULL,
   checks = NULL,
   replicate = FALSE,
-  jobs = 1,
-  framework = c("auto", "tinytest", "testthat")
+  jobs = 1
 )
 }
 \arguments{
-\item{old, new}{Git references relative to the current repository, or directories
-starting with a dot, slash, tilde, or drive letter. A NULL new uses the
-current working tree, including uncommitted files.}
+\item{old, new}{Git revisions in the current repository or local source
+directories. A leading dot, slash, tilde or Windows drive prefix denotes
+a path. The default \code{new = "."} uses the current working directory,
+including uncommitted changes.}
 
-\item{package}{Package directory relative to the version root.}
+\item{package}{Package subdirectory relative to each source root. Also
+used under the working directory for default test discovery.}
 
-\item{tests}{A character vector of files or directories relative to the version
-root. Omit to run the entire suite in \code{inst/tinytest} or \code{tests/testthat}
-under the package directory. A directory selects test scripts starting with
-\code{test} and ending in \code{.R} or \code{.r}. A file may exist in just one version.}
+\item{tests}{Local test files or directories. Relative paths start at the
+current working directory. Absolute paths, \verb{../} and \verb{~/} are supported.
+A directory selects scripts starting with \code{test} and ending in \code{.R} or
+\code{.r}. By default run both \code{inst/tinytest} and \code{tests/testthat} when
+present. Files from both suites can be selected together. The nearest
+directory named \code{tinytest} or \code{testthat} determines each file's runner.
+Testthat requires version 3.3.2 or later and runs each file with its
+helpers, setup and teardown. Coverage flags partially skipped files.}
 
 \item{functions}{A character vector runs every check on each named package
 function. Alternatively, supply a named list mapping each function to its
@@ -47,13 +52,6 @@ error is a difference. Conditions are compared for every matched call.}
 \item{replicate}{Run each version twice to identify unstable comparisons.}
 
 \item{jobs}{Maximum number of concurrent workers.}
-
-\item{framework}{Test runner. By default prefer tinytest when both directories
-exist in the old package. With explicit paths, a \code{testthat} directory selects
-testthat. Set this explicitly for nonstandard paths. Use one runner per call.
-Testthat requires version 3.3.2 or later and runs each file with its
-helpers, setup and teardown. Coverage flags
-files containing skips, including partially skipped files.}
 }
 \value{
 A \code{version_comparison} object with the following components.
@@ -70,7 +68,6 @@ detail, with counts and an example file and line.
 \item \code{instability} contains checks that differed on repeated runs of one version.
 }
 
-In the result tables, \code{suite} identifies which version supplied the tests.
 The \code{comparison} column distinguishes cross-version comparisons
 (\code{"versions"}) from repeat runs (\code{"old"} or \code{"new"}).
 }
@@ -83,8 +80,7 @@ tests pass on both versions.
 Install the build and test dependencies of both versions before running.
 The runner installs each version in a private library and runs each selected
 file in a fresh R process with a copy of its directory. Both versions run
-the old files and any added or modified new files with the same initial
-random seed. Identical installations can be reused within the R session.
+the same local tests with the same initial random seed. Identical installations can be reused within the R session.
 
 Calls are matched by function and call signature within a tinytest expression
 or a testthat description and source line. Repeated matches are paired in
@@ -101,6 +97,7 @@ of the return value with \code{checks}.
 # Whole suite, one file, or a selection of files
 differential_packages("main")
 differential_packages("main", tests = "inst/tinytest/test-print.R")
+differential_packages("~/baseline", "./candidate", tests = "../suite/tests/testthat")
 differential_packages("main", tests = c("tests/testthat/test-fit.R", "tests/testthat/test-predict.R"))
 
 differential_packages("main",

@@ -37,4 +37,7 @@ vignettes/*.pdf
 
 /inst/tinytest/_tinysnapshot_review/
 /README.html
-docs
+/docs/.calepin/
+/docs-src/**/.calepin/
+/docs-src/**/.calepin-entry.*
+/docs-src/reference/

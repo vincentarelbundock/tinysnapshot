@@ -1,0 +1,20 @@
+/* Keep all article links visible until the mobile menu takes over. */
+@media (min-width: 56.001rem) and (max-width: 72rem) {
+  .calepin-site-nav .calepin-website-search-item {
+    min-width: 0;
+    width: 8rem;
+  }
+
+  .calepin-site-nav .calepin-website-search-input {
+    min-width: 0;
+  }
+
+  .calepin-site-nav ul > li {
+    padding-inline: 0.32rem;
+  }
+
+  .calepin-site-nav li a {
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+}

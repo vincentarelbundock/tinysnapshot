@@ -1,8 +1,8 @@
 #' Test if printed output matches a target printout
 #'
 #' @description
-#' This expectation can be used with `tinytest` to check if the new plot matches
-#' a target plot.
+#' This expectation can be used with `tinytest` to compare printed output with
+#' a saved reference text file.
 #'
 #' When the expectation is checked for the first time, the expectation fails and
 #' a reference text file is saved to the `inst/tinytest/_tinysnapshot` folder.
@@ -12,7 +12,7 @@
 #'
 #' See the package README file or website for detailed examples.
 #'
-#' @param current an object which returns text to the console when calling `print(x`)`
+#' @param current an object which returns text to the console when calling `print(x)`
 #' @param info a string with user-supplied context shown when the test fails, prepended to the internal message.
 #' @param mode "unified", "sidebyside", "context", or "auto". See `?diffobj::diffPrint`
 #' @param format "raw", "ansi8", "ansi256", "html", or "auto". See `?diffobj::diffPrint`

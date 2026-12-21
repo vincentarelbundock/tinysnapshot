@@ -14,3 +14,5 @@ Makefile
 ^docs$
 ^pkgdown$
 CLAUDE.md
+^docs-src$
+^scripts$

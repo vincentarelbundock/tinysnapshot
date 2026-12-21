@@ -59,15 +59,38 @@ differential_packages("main", tests = c(
 ))
 ```
 
-Use paths relative to the repository root. A selected file can exist in just
-one version. Both versions run the original tests plus any added or modified
-test files from the newer version.
+Both versions run the same local tests, even when comparing two Git commits.
+The default `new = "."` uses the current working directory. For `old` and
+`new`, use a Git revision or a directory starting with `.`, `/`, `~`, or a
+Windows drive prefix. Explicit `tests` paths are always local and relative
+to the working directory unless you supply a home-relative or absolute path.
 
-By default the runner looks for `inst/tinytest` first, then `tests/testthat`.
-If you use both frameworks, run each suite separately with
-`framework = "tinytest"` or `framework = "testthat"`. For testthat, install
+```r
+differential_packages("~/repos/baseline", "./candidate",
+    tests = "../shared/tests/testthat")
+```
+
+Both functions run all available suites in `inst/tinytest` and `tests/testthat`.
+To select one suite, pass its directory to `tests`. You can also mix files
+from both suites. Each file must be under a directory named `tinytest`
+or `testthat`, which determines its runner. For testthat, install
 `testthat` 3.3.2 or later. Each file runs in a fresh R process with its own
 copy of the test directory, including helpers and fixtures.
+
+### Comparing functions
+
+Use `differential_functions()` to compare two R functions without building
+a package. If the tests call `spread(x)`, the second run substitutes the
+alternative implementation at the same call sites.
+
+```r
+spread <- function(x) max(x) - min(x)
+alternative <- function(x) diff(range(x))
+differential_functions(spread, alternative, tests = "inst/tinytest/test-spread.R")
+```
+
+Pass `old` by the name used in the tests, such as `spread` or `stats::sd`.
+The replacement `new` can be named or anonymous.
 
 ### Choosing what to compare
 
@@ -395,3 +418,16 @@ tinytest::run_test_dir("inst/tinytest")
     
     Showing 3 out of 7 results: 3 fails, 4 passes (0.7s)
 ```
+
+## Building the documentation website
+
+Install [Calepin](https://github.com/vincentarelbundock/calepin),
+[Typst](https://typst.app/), and [typst-doc](https://github.com/vincentarelbundock/typst-doc)
+and make sure their executables are on your path.
+
+- `make website` builds the searchable HTML site in `docs/`.
+- `make serve` opens a local preview and watches for changes.
+- `make reference` regenerates the function pages from `man/*.Rd`.
+
+Edit articles in `docs-src/articles/`. For function documentation, edit the
+roxygen comments in `R/`, run `make document`, then rebuild the site.

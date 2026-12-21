@@ -17,7 +17,7 @@ expect_snapshot_print(
 )
 }
 \arguments{
-\item{current}{an object which returns text to the console when calling \verb{print(x})`}
+\item{current}{an object which returns text to the console when calling \code{print(x)}}
 
 \item{label}{a string to identify the snapshot (alpha-numeric, hyphens, or underscores). Each plot in the test suite must have a unique label.}
 
@@ -39,8 +39,8 @@ expect_snapshot_print(
 A \code{tinytest} object. A \code{tinytest} object is a \code{logical} with attributes holding information about the test that was run
 }
 \description{
-This expectation can be used with \code{tinytest} to check if the new plot matches
-a target plot.
+This expectation can be used with \code{tinytest} to compare printed output with
+a saved reference text file.
 
 When the expectation is checked for the first time, the expectation fails and
 a reference text file is saved to the \verb{inst/tinytest/_tinysnapshot} folder.
