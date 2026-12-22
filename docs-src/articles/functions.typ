@@ -58,6 +58,32 @@ Each file runs in a separate R process. Use qualified calls for package
 dependencies and keep local dependencies in the function's closure.
 The comparison leaves your installed packages unchanged.
 
+= Limits
+
+- Functions run in a new R process, where variables and functions from your
+  global environment do not exist. A function that uses them fails there. This
+  includes a function that calls itself by name, because the name is not
+  defined in the new process. Define such functions inside `local()` so they
+  carry their dependencies.
+
+  ```r
+  countdown <- local({
+      countdown <- function(n) if (n <= 0) 0 else countdown(n - 1)
+      countdown
+  })
+  ```
+
+- For a function in the base package, only calls written in the test files are
+  replaced. Calls made inside packages still use the original.
+- For a function in any other package, copies made before the replacement keep
+  the original. This includes copies that other packages have imported.
+- A test file that defines a function with the same name overwrites the
+  replacement.
+
+If a function fails in the new process, the error appears in `report$coverage`.
+The limits on recording and comparing values described in
+#link("differential.html")[Differential testing] also apply here.
+
 = Results
 
 Start with `report$coverage` to confirm that the tests exercised the target

@@ -34,6 +34,30 @@ signature_of <- function(call) {
     substr(gsub("[[:space:]]+", " ", out), 1, 2000)
 }
 
+# on.exit(expr) discards earlier hooks, including the recorder's. Restore the
+# recorder's hook right after each such call. Nested functions and quoted code
+# are left alone because they do not run in the recorded function's frame.
+keep_hook <- function(x, hook) {
+    if (!is.call(x)) return(x)
+    head <- paste(deparse(x[[1L]]), collapse = "")
+    if (head %in% c("function", "quote", "bquote", "substitute", "expression", "~")) return(x)
+    if (head %in% c("on.exit", "base::on.exit")) {
+        args <- tryCatch(as.list(match.call(function(expr, add, after) NULL, x)),
+            error = function(e) list())
+        if (isTRUE(args$add)) return(x)
+        return(call("{", x, hook))
+    }
+    for (i in seq_along(x)) {
+        el <- x[[i]]
+        if (missing(el) || !is.call(el)) next
+        x[[i]] <- keep_hook(el, hook)
+    }
+    x
+}
+
+# Bound in the environments of the test file, whose contents are not results.
+test_marker <- ".__tinysnapshot_test__"
+
 # Exported functions which belong to the package: no re-exports, data or S4 generics.
 recordable <- function(pkg, functions = NULL) {
     ns <- asNamespace(pkg)
@@ -52,7 +76,8 @@ recorder_new <- function(dir, functions, extract, location) {
     ns <- NULL
     no_value <- structure(list(), class = "diff_no_value")
     captured <- 0L
-    lost <- 0L
+    lost <- character()
+    test_env <- NULL
     dir.create(dir, recursive = TRUE, showWarnings = FALSE)
 
     run_checks <- function(x, fn) {
@@ -70,6 +95,21 @@ recorder_new <- function(dir, functions, extract, location) {
                 if (is.null(v)) list(status = "null") else list(status = "ok", value = v)
             }, error = function(e) list(status = "error", note = conditionMessage(e)))
         })
+    }
+
+    # Mark the frames between a call and the test file's environment.
+    mark <- function(env) {
+        if (is.null(test_env)) return(invisible())
+        chain <- list()
+        while (!identical(env, emptyenv())) {
+            chain <- c(chain, list(env))
+            if (identical(env, test_env)) {
+                for (e in chain) try(assign(test_marker, TRUE, envir = e), silent = TRUE)
+                break
+            }
+            env <- parent.env(env)
+        }
+        invisible()
     }
 
     enter <- function(fn, call, caller) {
@@ -98,6 +138,7 @@ recorder_new <- function(dir, functions, extract, location) {
                 }
             }
         }
+        if (role != "internal") mark(caller)
         pos <- if (role != "internal") location()
         ev <- list(
             id = n, parent = if (depth > 1L) stack[[depth - 1L]]$id else 0L,
@@ -131,16 +172,19 @@ recorder_new <- function(dir, functions, extract, location) {
         }
     }
 
-    leave <- function(fn, value) {
+    # A hook can run twice in one frame, or in the frame of a local() block.
+    # Only the first one in the recorded function's own frame counts.
+    leave <- function(value) {
         if (busy) return(invisible())
+        frame <- parent.frame()
+        if (!any(vapply(stack, function(ev) identical(ev$environment, frame), NA)))
+            return(invisible())
         busy <<- TRUE
         on.exit(busy <<- FALSE)
         # Entries above this one lost their exit hook.
-        while (length(stack) && stack[[length(stack)]]$fn != fn) {
-            ev <- stack[[length(stack)]]
-            finish(ev, "lost_exit", NULL)
+        while (!identical(stack[[length(stack)]]$environment, frame)) {
+            finish(stack[[length(stack)]], "lost_exit", NULL)
         }
-        if (!length(stack)) return(invisible())
         ev <- stack[[length(stack)]]
         if (inherits(value, "diff_no_value")) {
             finish(ev, if (is.null(ev$last_error)) "unwound" else "error", NULL)
@@ -151,12 +195,13 @@ recorder_new <- function(dir, functions, extract, location) {
     }
 
     finish <- function(ev, outcome, value) {
+        force(ev) # Callers pass the last element of the stack, removed below.
         stack[[length(stack)]] <<- NULL
         if (ev$role == "internal") return(invisible())
         ev$outcome <- outcome
         ev$frame <- NULL
         ev$environment <- NULL
-        if (outcome == "lost_exit") lost <<- lost + 1L
+        if (outcome == "lost_exit") lost <<- union(lost, ev$fn)
         ok <- tryCatch({
             if (outcome == "value") {
                 ev$checks <- run_checks(value, ev$fn)
@@ -171,6 +216,11 @@ recorder_new <- function(dir, functions, extract, location) {
         }
     }
 
+    # The last calls in a file can also have lost their exit hook.
+    flush <- function() {
+        while (length(stack)) finish(stack[[length(stack)]], "lost_exit", NULL)
+    }
+
     original_call <- function(call, original) {
         call[[1L]] <- original
         call
@@ -178,18 +228,24 @@ recorder_new <- function(dir, functions, extract, location) {
 
     wrap <- function(fn, f) {
         code <- body(f)
+        original <- f
+        hook <- bquote(on.exit(.(leave)(returnValue(.(no_value))), add = TRUE))
         # UseMethod must run in the generic's own frame, not in a promise
         # forced by withCallingHandlers(). Replay the unevaluated call in
         # its caller, substituting the original generic to avoid recursion.
         if ("UseMethod" %in% all.names(code)) {
             code <- bquote(eval(.(original_call)(sys.call(), .(f)), parent.frame()))
+        } else {
+            code <- keep_hook(code, hook)
         }
         body(f) <- bquote({
             .(enter)(.(fn), sys.call(), parent.frame())
-            on.exit(.(leave)(.(fn), returnValue(.(no_value))))
+            .(hook)
             withCallingHandlers(.(code), condition = .(handler)())
         })
         attr(f, "diff_recorded") <- TRUE
+        # Reports compare the original when a result contains a recorded function.
+        attr(f, "diff_original") <- original
         f
     }
 
@@ -224,6 +280,7 @@ recorder_new <- function(dir, functions, extract, location) {
                     .(body(f))
                 })
                 attr(f, "diff_recorded") <- TRUE
+                attr(f, "diff_original") <- implementation
             }
             replace(fn, f, ns)
             attached <- paste0("package:", pkg)
@@ -249,5 +306,6 @@ recorder_new <- function(dir, functions, extract, location) {
     }
 
     list(install = install, substitute_function = substitute_function, intact = intact,
+        flush = flush, set_test_env = function(env) test_env <<- env,
         count = function() captured, lost = function() lost)
 }

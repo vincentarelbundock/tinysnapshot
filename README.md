@@ -92,6 +92,20 @@ differential_functions(spread, alternative, tests = "inst/tinytest/test-spread.R
 Pass `old` by the name used in the tests, such as `spread` or `stats::sd`.
 The replacement `new` can be named or anonymous.
 
+### Limits
+
+A report without differences does not prove that two versions are equivalent.
+In particular,
+
+- S4 generics, R6 methods, printed output, plots, and files are not compared.
+- Relative differences between doubles below about 1.5e-8 count as the same.
+- Functions passed to `differential_functions()` run in a new R process. They
+  fail if they use objects from your global environment or call themselves by
+  name, unless you define them inside `local()`.
+
+The documentation website lists all limits in the articles on differential
+testing and comparing functions.
+
 ### Choosing what to compare
 
 By default the runner compares complete return values. For example, a model

@@ -36,11 +36,19 @@ run_file <- function(task, lib, pkg, functions, extract, here, implementation) {
     file <- file.path(wd, basename(dirname(task$file)), basename(task$file))
     setwd(dirname(file))
     set.seed(1L)
-    result <- runner$run(file, pkg, bind)
+    result <- runner$run(file, pkg, function(env) {
+        rec$set_test_env(env)
+        bind(env)
+    })
+    rec$flush()
     events <- list.files(task$out, "^e[0-9]+\\.rds$", full.names = TRUE)
-    lost <- rec$count() - length(events) + rec$lost()
-    if (lost || !rec$intact(pkg, recorded))
+    lost <- rec$lost()
+    if (length(lost)) {
+        result$errors <- c(result$errors, paste0("Recording incomplete: ",
+            paste0(lost, "()", collapse = ", ")))
+    } else if (rec$count() != length(events) || !rec$intact(pkg, recorded)) {
         result$errors <- c(result$errors, "Recording incomplete")
+    }
     result$events <- events
     result
 }

@@ -2,6 +2,8 @@
 
 * Experimental `differential_functions()` runs the same local tests against two R functions without building a package.
 * Experimental `differential_packages()` compares function results and conditions across two package versions using a single local selection of files or an entire tinytest or testthat suite. A named list in `functions` selects checks separately for each recorded function.
+* Differential testing now compares environments and closures by content and ignores the environments of formulas. Previously, identical model objects were reported as different.
+* Differential testing now records functions that call `on.exit()` without `add = TRUE`. When recording is incomplete, the report names the functions.
 * `expect_snapshot_plot()` no longer skips tests under `covr` (detected via the `R_COVR` environment variable), so code exercised by snapshot tests is now counted in coverage reports. Thanks to @katrinabrock for the report (#29).
 * `expect_snapshot_plot()` now emits a message when a test is skipped, instead of skipping silently. Thanks to @katrinabrock for the report (#29).
 

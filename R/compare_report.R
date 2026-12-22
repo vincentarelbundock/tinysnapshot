@@ -1,13 +1,86 @@
-cv_report <- function(tasks, checks_by_function, versions, absent) {
-    default <- function(x, y) {
-        if (identical(x, y)) return(TRUE)
-        if (!identical(typeof(x), typeof(y)) || !identical(attributes(x), attributes(y)))
-            return(FALSE)
-        if (is.double(x)) return(all.equal(x, y))
-        if (is.list(x)) return(length(x) == length(y) &&
-            all(vapply(seq_along(x), function(i) isTRUE(default(x[[i]], y[[i]])), logical(1))))
-        FALSE
+# Default comparison. Values come from two processes, so environments never have
+# the same identity and must be compared by content. Returns TRUE, FALSE or the
+# description given by all.equal().
+cv_same <- function(old, new) {
+    seen <- list()
+    ignored <- c("srcref", "srcfile", "wholeSrcref")
+    marker <- ".__tinysnapshot_test__"
+    is_test <- function(e) exists(marker, envir = e, inherits = FALSE)
+    is_missing <- function(e) identical(e, quote(expr = ))
+
+    # Bindings can be missing arguments, dots, or promises which fail to evaluate.
+    fetch <- function(name, env) {
+        tryCatch(suppressMessages(suppressWarnings({
+            if (name == "...") {
+                eval(quote(list(...)), env)
+            } else {
+                value <- get(name, envir = env, inherits = FALSE)
+                list(force(value))
+            }
+        })), error = function(e) list(deparse(eval(call("substitute", as.name(name), env)))))
     }
+    environments <- function(x, y) {
+        if (identical(x, y)) return(TRUE)
+        special <- function(e) isNamespace(e) || identical(e, globalenv()) ||
+            identical(e, baseenv()) || identical(e, emptyenv())
+        if (special(x) || special(y)) return(FALSE)
+        if (is_test(x) || is_test(y)) return(is_test(x) && is_test(y))
+        for (pair in seen) if (identical(pair[[1L]], x) && identical(pair[[2L]], y)) return(TRUE)
+        seen[[length(seen) + 1L]] <<- list(x, y)
+        names <- ls(x, all.names = TRUE)
+        identical(names, ls(y, all.names = TRUE)) &&
+            all_same(lapply(names, fetch, x), lapply(names, fetch, y), FALSE)
+    }
+    all_same <- function(x, y, exact) {
+        if (length(x) != length(y)) return(FALSE)
+        for (i in seq_along(x)) {
+            if (identical(x[[i]], y[[i]])) next
+            if (is_missing(x[[i]]) || is_missing(y[[i]])) return(FALSE)
+            if (!isTRUE(same(x[[i]], y[[i]], exact))) return(FALSE)
+        }
+        TRUE
+    }
+    same_attributes <- function(x, y) {
+        a <- attributes(x)
+        b <- attributes(y)
+        a <- a[!names(a) %in% ignored]
+        b <- b[!names(b) %in% ignored]
+        if (!identical(names(a), names(b))) return(FALSE)
+        # As in all.equal(), the environment of a formula is not part of its value.
+        if (is.environment(a[[".Environment"]]) && is.environment(b[[".Environment"]]))
+            a[[".Environment"]] <- b[[".Environment"]] <- NULL
+        all_same(a, b, TRUE)
+    }
+    same <- function(x, y, exact) {
+        if (identical(x, y)) return(TRUE)
+        if (!identical(typeof(x), typeof(y))) return(FALSE)
+        if (typeof(x) == "closure") {
+            if (is.function(attr(x, "diff_original"))) x <- attr(x, "diff_original")
+            if (is.function(attr(y, "diff_original"))) y <- attr(y, "diff_original")
+            if (!identical(typeof(x), typeof(y))) return(FALSE)
+            if (typeof(x) != "closure") return(identical(x, y))
+            return(same_attributes(x, y) &&
+                all_same(as.list(formals(x)), as.list(formals(y)), exact) &&
+                all_same(list(body(x)), list(body(y)), exact) &&
+                environments(environment(x), environment(y)))
+        }
+        if (!same_attributes(x, y)) return(FALSE)
+        if (is.environment(x)) return(environments(x, y))
+        if (is.double(x)) {
+            if (exact) return(identical(as.vector(unclass(x)), as.vector(unclass(y))))
+            if (!identical(attributes(x), attributes(y))) attributes(x) <- attributes(y) <- NULL
+            return(all.equal(x, y))
+        }
+        if (is.list(x) || is.pairlist(x) || is.expression(x)) return(all_same(unclass(x), unclass(y), exact))
+        if (is.call(x)) return(all_same(as.list(x), as.list(y), exact))
+        if (typeof(x) %in% c("S4", "object")) return(TRUE)
+        attributes(x) <- attributes(y) <- NULL
+        identical(x, y)
+    }
+    same(old, new, FALSE)
+}
+
+cv_report <- function(tasks, checks_by_function, versions, absent) {
     keyed <- function(events, test = FALSE) {
         if (!length(events)) return(list())
         keys <- vapply(events, function(e) {
@@ -22,7 +95,7 @@ cv_report <- function(tasks, checks_by_function, versions, absent) {
         if (x$status != "ok") return(list(NA, "not compared"))
         a <- x$value
         b <- y$value
-        z <- tryCatch(if (is.null(fun)) default(a, b) else fun(a, b),
+        z <- tryCatch(if (is.null(fun)) cv_same(a, b) else fun(a, b),
             error = function(e) NA)
         if (isTRUE(z)) return(list(TRUE, "same"))
         if (!identical(z, FALSE) && !is.character(z)) return(list(NA, "not compared"))
@@ -137,7 +210,10 @@ print.version_comparison <- function(x, ...) {
                 d$objects, d$file, d$line))
         }
         if (max(cov$run) == 1) cat("Use replicate = TRUE to investigate random differences.\n")
-    } else cat("No differences among compared checks.\n")
+    } else {
+        cat("No differences among compared checks.\n")
+        if (nrow(problems)) cat("Some calls may not have been compared. See the skips and errors above.\n")
+    }
     if (nrow(x$instability)) cat(nrow(x$instability),
         "checks differed between repeat runs (see $instability).\n")
     if (nrow(x$tests)) print(x$tests, row.names = FALSE)

@@ -19,6 +19,23 @@
 #' A difference can reflect an intended change or an unstable result. Use
 #' `replicate = TRUE` to check repeatability, or select the relevant parts
 #' of the return value with `checks`.
+#' @section Limits:
+#' No reported difference does not prove that two versions are equivalent.
+#'
+#' * S4 generics, primitives, re-exports and R6 methods are not recorded, and
+#'   the report does not list them. Internal functions are recorded only when
+#'   named in `functions`. Calls between recorded functions are not compared
+#'   separately.
+#' * Printed output, plots, files and other side effects are not compared.
+#' * Relative differences between doubles below about 1.5e-8 count as the same.
+#' * Environments are compared by content, and functions by arguments, body and
+#'   the variables in their immediate enclosing environment. The environments
+#'   of formulas and of the test code itself are ignored.
+#' * All runs use the same random seed, so `replicate` does not detect results
+#'   that depend on the seed.
+#' * `coverage` reports "Recording incomplete" with the name of any function
+#'   which discards the recorder's exit hook, for example with
+#'   `do.call(on.exit, ...)`. Ordinary calls to `on.exit()` are supported.
 #' @param old,new Git revisions in the current repository or local source
 #'   directories. A leading dot, slash, tilde or Windows drive prefix denotes
 #'   a path. The default `new = "."` uses the current working directory,

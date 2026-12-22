@@ -179,6 +179,61 @@ report <- differential_packages(
 + With `replicate = TRUE`, inspect `report$instability` to see which checks
   changed between runs of the same version.
 
+= Limits
+
+A report with no differences means that no difference was found among the
+calls that were recorded and compared. It does not prove that two versions
+are equivalent.
+
+== What is recorded
+
+- By default, `differential_packages()` records exported functions only. S4
+  generics, primitives, re-exported functions, and R6 methods are not recorded,
+  and the report does not list them. Name an internal function in `functions` to
+  record it.
+- When a recorded function calls another recorded function internally, only
+  the outer call is compared.
+- Calls in child processes, such as parallel workers, are not recorded.
+- Return values, errors, warnings, and messages are compared. Printed output,
+  plots, files, and other side effects are not.
+- A function that discards the recorder's exit hook indirectly, for example with
+  `do.call(on.exit, ...)`, cannot be fully recorded. `report$coverage` then
+  shows "Recording incomplete" with the function name. Ordinary calls to
+  `on.exit()` are supported.
+
+== What counts as the same
+
+- By default, numbers stored as doubles are compared with `all.equal()`.
+  Relative differences below about 1.5e-8 count as the same, and the reported
+  mean relative difference can hide a large change in a single element. Integers,
+  strings, other types, and attributes must match exactly.
+- Environments are compared by content, not identity. Functions are compared by
+  arguments, body, and the variables in their immediate enclosing environment.
+  Variables further out are ignored.
+- The environment attached to a formula is ignored, as are the contents of the
+  environments in which the test code itself runs.
+
+For an exact comparison, supply your own comparator.
+
+```r
+differential_packages("main", checks = list(
+    exact = list(extract = identity, compare = identical)
+))
+```
+
+`identical()` treats environments from two processes as different, so use
+this check for results without formulas, closures, or environments.
+
+== Random and unstable results
+
+Every run starts from the same random seed. `replicate = TRUE` therefore
+detects results that depend on time, process, or similar conditions, but not
+results that would change with another seed. If a new version draws random
+numbers in a different order, later results can differ too.
+
+See #link("functions.html")[Functions] for limits specific to
+`differential_functions()`.
+
 = Example
 
 Using the local tests in the insight repository, compare two revisions

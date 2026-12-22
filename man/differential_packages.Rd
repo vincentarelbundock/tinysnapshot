@@ -92,6 +92,27 @@ A difference can reflect an intended change or an unstable result. Use
 \code{replicate = TRUE} to check repeatability, or select the relevant parts
 of the return value with \code{checks}.
 }
+\section{Limits}{
+
+No reported difference does not prove that two versions are equivalent.
+\itemize{
+\item S4 generics, primitives, re-exports and R6 methods are not recorded, and
+the report does not list them. Internal functions are recorded only when
+named in \code{functions}. Calls between recorded functions are not compared
+separately.
+\item Printed output, plots, files and other side effects are not compared.
+\item Relative differences between doubles below about 1.5e-8 count as the same.
+\item Environments are compared by content, and functions by arguments, body and
+the variables in their immediate enclosing environment. The environments
+of formulas and of the test code itself are ignored.
+\item All runs use the same random seed, so \code{replicate} does not detect results
+that depend on the seed.
+\item \code{coverage} reports "Recording incomplete" with the name of any function
+which discards the recorder's exit hook, for example with
+\code{do.call(on.exit, ...)}. Ordinary calls to \code{on.exit()} are supported.
+}
+}
+
 \examples{
 \dontrun{
 # Whole suite, one file, or a selection of files

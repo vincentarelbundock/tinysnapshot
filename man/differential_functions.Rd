@@ -58,6 +58,19 @@ package function are supported. Tests should not redefine the target.
 Previously copied bindings and calls in child processes are outside
 recorder coverage. Check \code{coverage} to see how many calls were recorded.
 }
+\section{Limits}{
+
+Functions run in a new R process without the objects in your global
+environment. Functions which use such objects, or which call themselves by
+name, fail there unless defined inside \code{\link[=local]{local()}}. The error appears in
+\code{coverage}.
+
+Calls to a base function are replaced only where they are written in the
+test files. For other packages, copies imported by a third package keep the
+original function. The limits described in \code{\link[=differential_packages]{differential_packages()}} on
+recording and comparing values also apply.
+}
+
 \examples{
 \dontrun{
 # The test files call spread(x).
