@@ -20,7 +20,7 @@ expect_equivalent_images(
 
 \item{target}{path to an image file}
 
-\item{tol}{distance estimates larger than this threshold will trigger a test failure. Scale depends on the \code{metric} argument. With the default \code{metric="AE"} (absolute error), the \code{tolerance} corresponds roughly to the number of pixels of difference between the plot and the reference image.}
+\item{tol}{distance estimates larger than this threshold will trigger a test failure. Scale depends on the \code{metric} argument. With the default \code{metric="AE"} (absolute error), recent releases of ImageMagick 7 report the share of pixels that differ, between 0 and 1, and ImageMagick 6 reports the number of pixels. Check the version with \code{magick::magick_config()$version}.}
 
 \item{metric}{string with a metric from \code{magick::metric_types()} such as \code{"AE"} or \code{"phash"}.}
 

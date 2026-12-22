@@ -38,8 +38,14 @@ a test finishes without producing a reference.
 
 = Investigate small differences
 
-With the default absolute error metric, `tol` roughly controls how many
-pixels can differ. Inspect the review image before increasing it. A small
+With the default absolute error metric, `tol` controls how many pixels can
+differ. Its scale depends on the ImageMagick version reported by
+`magick::magick_config()$version`. Recent releases of ImageMagick 7 report the
+share of pixels that differ, between 0 and 1. ImageMagick 6, common on Linux,
+reports the number of pixels. A tolerance of 200 allows 200 different pixels
+with ImageMagick 6, but accepts any plot when distances are shares.
+
+Inspect the review image before increasing it. A small
 change in a plotted point can be meaningful even if most pixels match.
 
 For the full set of options, see

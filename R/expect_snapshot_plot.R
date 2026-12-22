@@ -24,7 +24,7 @@
 #' @param device_args list of arguments to pass to the device call (e.g., `user_fonts` for `svglite` device).
 #' @param par_args named list of arguments to pass to `graphics::par()` for setting graphical parameters. Only used when `device` is "png" or "ragg". Default is `NULL`.
 #' @param theme a `ggplot2` theme function. `NULL` (default) uses `ggplot2::theme_test()`.
-#' @param tol distance estimates larger than this threshold will trigger a test failure. Scale depends on the `metric` argument. With the default `metric="AE"` (absolute error), the `tolerance` corresponds roughly to the number of pixels of difference between the plot and the reference image.
+#' @param tol distance estimates larger than this threshold will trigger a test failure. Scale depends on the `metric` argument. With the default `metric="AE"` (absolute error), recent releases of ImageMagick 7 report the share of pixels that differ, between 0 and 1, and ImageMagick 6 reports the number of pixels. Check the version with `magick::magick_config()$version`.
 #' @param metric string with a metric from `magick::metric_types()` such as `"AE"` or `"phash"`.
 #' @param fuzz relative color distance between 0 and 100 to be considered similar.
 #' @param style A character vector to control the panels of the diff image saved to file. The order and number of entries controls the side-by-side panels. Allowable values are: "old", "new", "diff".

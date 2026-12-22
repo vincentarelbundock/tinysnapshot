@@ -3,7 +3,9 @@ OSes <- c("Linux")
 options(width = 10000)
 options(tinysnapshot_os = OSes)
 # Allow for antialiasing noise. Deliberately wrong plots differ by much more.
-options(tinysnapshot_tol = 0.001)
+# ImageMagick 6 reports the number of different pixels and 7 reports their share.
+IM6 <- magick::magick_config()$version < "7"
+options(tinysnapshot_tol = if (IM6) 200 else 0.001)
 
 ON_CRAN <- !identical(Sys.getenv("NOT_CRAN"), "true")
 BAD_OS <- !Sys.info()[["sysname"]] %in% OSes
