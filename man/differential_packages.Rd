@@ -119,7 +119,10 @@ which discards the recorder's exit hook, for example with
 differential_packages("main")
 differential_packages("main", tests = "inst/tinytest/test-print.R")
 differential_packages("~/baseline", "./candidate", tests = "../suite/tests/testthat")
-differential_packages("main", tests = c("tests/testthat/test-fit.R", "tests/testthat/test-predict.R"))
+differential_packages("main", tests = c(
+  "tests/testthat/test-fit.R",
+  "tests/testthat/test-predict.R"
+))
 
 differential_packages("main",
   functions = list(datagrid = c("grid_columns", "rows"), predictions = c("columns", "rows")),

@@ -7,8 +7,8 @@ using("tinysnapshot")
 options(tinysnapshot_device = "svglite")
 
 ###### base R
-p1 <- function() plot(mtcars$hp, mtcars$mpg)
-p2 <- function() plot(mtcars$hp, mtcars$wt)
+p1 <- function() base_plot(mtcars$hp, mtcars$mpg)
+p2 <- function() base_plot(mtcars$hp, mtcars$wt)
 
 # good plot
 # Run once to create the reference plot
@@ -27,7 +27,8 @@ if (
 suppressPackageStartupMessages(library("ggplot2"))
 
 p1 <- ggplot(mtcars, aes(mpg, hp)) +
-  geom_point()
+  geom_point() +
+  no_text()
 expect_snapshot_plot(p1, "svglite-ggplot2_variable")
 
 if (
@@ -35,7 +36,8 @@ if (
     getOption("tinysnapshot_os", default = Sys.info()["sysname"])
 ) {
   p2 <- ggplot(mtcars, aes(mpg, wt)) +
-    geom_point()
+    geom_point() +
+    no_text()
   expect_false(ignore(expect_snapshot_plot)(
     p2,
     "svglite-ggplot2_variable",
