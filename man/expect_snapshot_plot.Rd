@@ -34,7 +34,7 @@ expect_snapshot_plot(
 
 \item{height}{of the snapshot. PNG default: 480 pixels. SVG default: 7 inches.}
 
-\item{tol}{distance estimates larger than this threshold will trigger a test failure. Scale depends on the \code{metric} argument. With the default \code{metric="AE"} (absolute error), recent releases of ImageMagick 7 report the share of pixels that differ, between 0 and 1, and ImageMagick 6 reports the number of pixels. Check the version with \code{magick::magick_config()$version}.}
+\item{tol}{distance estimates larger than this threshold will trigger a test failure. Scale depends on the \code{metric} argument. With the default \code{metric="AE"} (absolute error), some builds of ImageMagick report the share of pixels that differ, between 0 and 1, and others report the number of pixels. A tolerance of 200 accepts any plot when distances are shares.}
 
 \item{metric}{string with a metric from \code{magick::metric_types()} such as \code{"AE"} or \code{"phash"}.}
 

@@ -39,11 +39,19 @@ a test finishes without producing a reference.
 = Investigate small differences
 
 With the default absolute error metric, `tol` controls how many pixels can
-differ. Its scale depends on the ImageMagick version reported by
-`magick::magick_config()$version`. Recent releases of ImageMagick 7 report the
-share of pixels that differ, between 0 and 1. ImageMagick 6, common on Linux,
-reports the number of pixels. A tolerance of 200 allows 200 different pixels
-with ImageMagick 6, but accepts any plot when distances are shares.
+differ. Its scale depends on the ImageMagick library used by the `magick`
+package. Some builds report the share of pixels that differ, between 0 and 1,
+and others report the number of pixels. A tolerance of 200 allows 200 different
+pixels when distances are counts, but accepts any plot when they are shares.
+
+To check your machine, compare two images in which all 100 pixels differ. The
+result is 1 for shares and 100 for counts.
+
+```r
+library(magick)
+image_compare_dist(image_blank(10, 10, "black"), image_blank(10, 10, "white"),
+    metric = "AE")$distortion
+```
 
 Inspect the review image before increasing it. A small
 change in a plotted point can be meaningful even if most pixels match.

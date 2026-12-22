@@ -200,10 +200,16 @@ expect_snapshot_plot(p2, label = "base_example")
 options(tinysnapshot_device = "svglite")
 options(tinysnapshot_height = 7) # inches
 options(tinysnapshot_width = 7)
-options(tinysnapshot_tol = 0.001) # 0.1% of pixels with ImageMagick 7
+options(tinysnapshot_tol = 0.001) # 0.1% of pixels, see below
 ```
 
-The scale of `tinysnapshot_tol` depends on the version of ImageMagick used by the `magick` package, which you can check with `magick::magick_config()$version`. With the default metric, recent releases of ImageMagick 7 report the *share* of pixels that differ, between 0 and 1. ImageMagick 6, common on Linux, reports the *number* of pixels. A tolerance of 200 allows 200 different pixels with ImageMagick 6, but accepts any plot when distances are shares.
+The scale of `tinysnapshot_tol` depends on the ImageMagick library used by the `magick` package. With the default metric, some builds report the *share* of pixels that differ, between 0 and 1, and others report the *number* of pixels. A tolerance of 200 allows 200 different pixels when distances are counts, but accepts any plot when they are shares. To check your machine, compare two images in which all 100 pixels differ. The result is 1 for shares and 100 for counts.
+
+```r
+library(magick)
+image_compare_dist(image_blank(10, 10, "black"), image_blank(10, 10, "white"),
+    metric = "AE")$distortion
+```
 
 ### Visual diff
 
